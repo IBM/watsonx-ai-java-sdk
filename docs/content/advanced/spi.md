@@ -411,6 +411,8 @@ With the content:
 com.example.watsonx.json.CustomJsonProvider
 ```
 
+### Resolution
+
 `CustomJsonProvider` does not override `isDefault()`, so it stays an explicit provider (`false`). Once registered, all JSON operations in the SDK will use it instead of Jackson, even if `watsonx-ai-jackson2` or `watsonx-ai-jackson3` is also on the classpath: an explicit provider always wins over a bundled one.
 
 ### Using TypeToken for generic types
