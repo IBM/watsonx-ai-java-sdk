@@ -487,6 +487,19 @@ public class JsonSchemaTest {
     }
 
     @Test
+    void should_serialize_null_constant_schema() {
+
+        final String EXPECTED = """
+            {
+              "const": null
+            }""";
+
+        var schema = JsonSchema.constant(null).build();
+
+        JSONAssert.assertEquals(EXPECTED, Json.toJson(schema), true);
+    }
+
+    @Test
     void should_create_object_schema_with_all_nullable_property_types() {
 
         final String EXPECTED = """

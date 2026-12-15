@@ -15,6 +15,8 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonSerializer;
@@ -789,6 +791,7 @@ public class WatsonxJacksonModule extends SimpleModule {
 
     public abstract static class ConstantSchemaMixin {
         @JsonProperty("const")
+        @JsonInclude(Include.ALWAYS)
         abstract String constant();
     }
 

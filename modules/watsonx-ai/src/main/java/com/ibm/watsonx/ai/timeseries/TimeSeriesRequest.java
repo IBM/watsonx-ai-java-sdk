@@ -32,14 +32,14 @@ import com.ibm.watsonx.ai.deployment.DeploymentService;
  * }</pre>
  */
 public final class TimeSeriesRequest {
-    private String deploymentId;
-    private InputSchema inputSchema;
-    private ForecastData data;
-    private TimeSeriesParameters parameters;
+    private final String deploymentId;
+    private final InputSchema inputSchema;
+    private final ForecastData data;
+    private final TimeSeriesParameters parameters;
 
     private TimeSeriesRequest(Builder builder) {
         inputSchema = requireNonNull(builder.inputSchema, "InputSchema cannot be null");
-        data = requireNonNull(builder.data, "Data cannot be null");
+        data = requireNonNull(builder.data, "Data cannot be null").snapshot();
         parameters = builder.parameters;
         deploymentId = builder.deploymentId;
     }
@@ -63,7 +63,7 @@ public final class TimeSeriesRequest {
     }
 
     /**
-     * Gets the forecast data.
+     * Returns a read-only snapshot of the forecast data captured when the request was built.
      *
      * @return the forecast data
      */
