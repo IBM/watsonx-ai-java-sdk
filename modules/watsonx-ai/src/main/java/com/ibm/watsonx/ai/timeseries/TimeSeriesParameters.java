@@ -31,7 +31,7 @@ public final class TimeSeriesParameters extends WatsonxModelParameters {
     private TimeSeriesParameters(Builder builder) {
         super(builder);
         predictionLength = builder.predictionLength;
-        futureData = builder.futureData;
+        futureData = nonNull(builder.futureData) ? builder.futureData.snapshot() : null;
     }
 
     /**
@@ -44,9 +44,9 @@ public final class TimeSeriesParameters extends WatsonxModelParameters {
     }
 
     /**
-     * Gets the future data for exogenous features.
+     * Returns a read-only snapshot of the future data for exogenous features captured when the parameters were built.
      *
-     * @return the future data
+     * @return the future data, or {@code null} if none was supplied
      */
     public ForecastData futureData() {
         return futureData;

@@ -234,6 +234,47 @@ public class TimeSeriesRoundTripTest {
     }
 
     @Test
+    void should_not_reflect_source_mutations_in_time_series_request_and_parameters() {
+        var values = new ArrayList<>(List.of("original"));
+        var historical = ForecastData.create().addAll("target", 1, null, 3).add("metadata", Map.of("values", values));
+        var future = ForecastData.create().addAll("covariate", 4, null);
+        var parameters = TimeSeriesParameters.builder().futureData(future).build();
+        var request = TimeSeriesRequest.builder()
+            .inputSchema(InputSchema.builder().timestampColumn("date").build())
+            .data(historical)
+            .parameters(parameters)
+            .build();
+        int hash = request.hashCode();
+
+        historical.add("target", 9).add("other", 10);
+        future.add("covariate", 9);
+        values.clear();
+
+        assertEquals(List.of("target", "metadata"), new ArrayList<>(request.data().asMap().keySet()));
+        assertEquals(Arrays.asList(1, null, 3), request.data().get("target"));
+        assertEquals(Map.of("values", List.of("original")), request.data().get("metadata").get(0));
+        assertEquals(Arrays.asList(4, null), parameters.futureData().get("covariate"));
+        assertEquals(hash, request.hashCode());
+    }
+
+    @Test
+    void should_expose_read_only_data_in_time_series_request_and_parameters() {
+        var historical = ForecastData.create().add("target", 1).add("metadata", Map.of("values", new ArrayList<>(List.of("original"))));
+        var future = ForecastData.create().add("covariate", 4);
+        var parameters = TimeSeriesParameters.builder().futureData(future).build();
+        var request = TimeSeriesRequest.builder()
+            .inputSchema(InputSchema.builder().timestampColumn("date").build())
+            .data(historical)
+            .parameters(parameters)
+            .build();
+        var cell = (Map<?, ?>) request.data().get("metadata").get(0);
+
+        assertThrows(UnsupportedOperationException.class, () -> request.data().add("target", 9));
+        assertThrows(UnsupportedOperationException.class, () -> parameters.futureData().add("covariate", 9));
+        assertThrows(UnsupportedOperationException.class, () -> ((List<?>) cell.get("values")).clear());
+    }
+
+    @Test
     void should_snapshot_nested_collection_values_in_columns() {
         var values = new ArrayList<>(List.of("original"));
         var cell = new LinkedHashMap<String, Object>();

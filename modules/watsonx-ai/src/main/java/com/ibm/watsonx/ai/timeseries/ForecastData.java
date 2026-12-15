@@ -4,7 +4,9 @@
  */
 package com.ibm.watsonx.ai.timeseries;
 
+import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
 import java.util.ArrayList;
@@ -37,13 +39,12 @@ public final class ForecastData {
 
     private final Map<String, List<Object>> data;
 
-    /**
-     * Constructs an ForecastData instance.
-     */
-    protected ForecastData(Map<String, List<Object>> data) {
-        this.data = new LinkedHashMap<>();
-        if (!isNull(data))
-            data.forEach((key, values) -> this.data.put(key, isNull(values) ? null : new ArrayList<>(values)));
+    private ForecastData(Map<String, List<Object>> data) {
+        this.data = data;
+    }
+
+    ForecastData snapshot() {
+        return new ForecastData(copyMap(data));
     }
 
     /**
@@ -173,7 +174,7 @@ public final class ForecastData {
      * @return a new instance of the {@code ForecastData} class
      */
     public static ForecastData create() {
-        return new ForecastData(null);
+        return from(null);
     }
 
     /**
@@ -183,7 +184,10 @@ public final class ForecastData {
      * @return a new {@code ForecastData} instance containing a copy of the given map
      */
     public static ForecastData from(Map<String, List<Object>> data) {
-        return new ForecastData(data);
+        var columns = new LinkedHashMap<String, List<Object>>();
+        if (nonNull(data))
+            data.forEach((key, values) -> columns.put(key, isNull(values) ? null : new ArrayList<>(values)));
+        return new ForecastData(columns);
     }
 
     @Override
