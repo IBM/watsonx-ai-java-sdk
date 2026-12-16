@@ -2,7 +2,7 @@
  * Copyright 2025 IBM Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
-package com.ibm.watsonx.ai.core;
+package com.ibm.watsonx.ai.core.internal;
 
 import static java.util.Objects.nonNull;
 

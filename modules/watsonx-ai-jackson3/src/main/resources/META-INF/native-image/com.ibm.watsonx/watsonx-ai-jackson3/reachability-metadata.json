@@ -9629,7 +9629,7 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.chat.ChatUtility",
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.ChatUtility",
           "interfaces": [
             "java.util.function.Predicate"
           ]
@@ -9677,7 +9677,7 @@
           "name": "<init>",
           "parameterTypes": [
             "java.util.concurrent.CompletableFuture",
-            "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber",
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
             "java.util.concurrent.CompletableFuture"
           ]
         },
@@ -9719,7 +9719,7 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber",
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
             "java.util.concurrent.CompletableFuture"
           ]
         }
@@ -10193,7 +10193,7 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber",
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
           "interfaces": [
             "java.util.function.Function"
           ]
@@ -10213,13 +10213,13 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber"
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber"
           ]
         },
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber",
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
             "com.ibm.watsonx.ai.chat.ChatResponse$ResultChoice"
           ]
         }
@@ -10228,7 +10228,7 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber$1",
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber$1",
           "interfaces": [
             "java.util.function.BiConsumer"
           ]
@@ -10238,7 +10238,7 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber$1",
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber$1",
             "java.util.concurrent.CompletableFuture"
           ]
         }

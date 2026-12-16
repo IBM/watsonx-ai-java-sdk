@@ -4,19 +4,19 @@
  */
 package com.ibm.watsonx.ai.chat;
 
-import static com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.State.NO_THINKING;
-import static com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.State.RESPONSE;
-import static com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.State.START;
-import static com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.State.THINKING;
-import static com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.State.UNKNOWN;
+import static com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.State.NO_THINKING;
+import static com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.State.RESPONSE;
+import static com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.State.START;
+import static com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.State.THINKING;
+import static com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.State.UNKNOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import com.ibm.watsonx.ai.chat.internal.StreamingStateTracker;
+import com.ibm.watsonx.ai.chat.internal.StreamingStateTracker.Result;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags.Response;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags.Think;
-import com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker;
-import com.ibm.watsonx.ai.chat.streaming.StreamingStateTracker.Result;
 
 class StreamingStateTrackerTest {
 

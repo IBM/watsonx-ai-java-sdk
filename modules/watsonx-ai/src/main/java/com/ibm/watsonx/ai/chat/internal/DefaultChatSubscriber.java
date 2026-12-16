@@ -2,7 +2,7 @@
  * Copyright 2025 IBM Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
-package com.ibm.watsonx.ai.chat.streaming;
+package com.ibm.watsonx.ai.chat.internal;
 
 import static java.util.Objects.nonNull;
 import java.util.List;
@@ -18,14 +18,11 @@ import com.ibm.watsonx.ai.chat.SseEventProcessor;
 import com.ibm.watsonx.ai.chat.decorator.ChatHandlerDecorator;
 import com.ibm.watsonx.ai.chat.exception.ModerationException;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
+import com.ibm.watsonx.ai.chat.streaming.ChatSubscriber;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 
 /**
  * Default implementation of {@link ChatSubscriber}.
- * <p>
- * <b>Threading Model:</b> The implementation uses {@link ExecutorProvider#ioExecutor()} for I/O-bound operations. User callbacks are executed via
- * {@link ExecutorProvider#callbackExecutor()}, which automatically switches to virtual threads on Java 21+ for improved scalability, or uses a cached
- * thread pool on earlier Java versions.
  */
 public class DefaultChatSubscriber extends ChatSubscriber {
 

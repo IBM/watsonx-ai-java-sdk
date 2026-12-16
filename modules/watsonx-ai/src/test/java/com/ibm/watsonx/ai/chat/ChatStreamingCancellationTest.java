@@ -38,7 +38,7 @@ import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.PartialToolCall;
 import com.ibm.watsonx.ai.chat.model.UserMessage;
-import com.ibm.watsonx.ai.chat.streaming.DefaultChatSubscriber;
+import com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber;
 
 @ExtendWith(MockitoExtension.class)
 @Isolated("Asserts the absence of callbacks within timing windows; must run without concurrent CPU contention.")

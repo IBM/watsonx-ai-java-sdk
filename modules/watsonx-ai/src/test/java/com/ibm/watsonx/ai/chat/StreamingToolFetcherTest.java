@@ -6,7 +6,7 @@ package com.ibm.watsonx.ai.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
-import com.ibm.watsonx.ai.chat.streaming.StreamingToolFetcher;
+import com.ibm.watsonx.ai.chat.internal.StreamingToolFetcher;
 
 public class StreamingToolFetcherTest {
 
