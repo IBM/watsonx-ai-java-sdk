@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.deployment;
 
-import static com.ibm.watsonx.ai.core.Utils.getOrDefault;
+import static com.ibm.watsonx.ai.core.internal.Utils.getOrDefault;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;

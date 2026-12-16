@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
+import com.ibm.watsonx.ai.core.internal.Utils;
 
 public class UtilsTest {
 

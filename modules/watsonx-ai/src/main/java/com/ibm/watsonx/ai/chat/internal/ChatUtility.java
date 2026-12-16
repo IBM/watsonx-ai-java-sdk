@@ -2,14 +2,15 @@
  * Copyright 2025 IBM Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
-package com.ibm.watsonx.ai.chat;
+package com.ibm.watsonx.ai.chat.internal;
 
-import static com.ibm.watsonx.ai.core.Utils.getOrDefault;
+import static com.ibm.watsonx.ai.core.internal.Utils.getOrDefault;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNullElse;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.ibm.watsonx.ai.chat.ChatRequest;
 import com.ibm.watsonx.ai.chat.model.ChatParameters;
 import com.ibm.watsonx.ai.chat.model.ControlMessage;
 import com.ibm.watsonx.ai.chat.model.DeveloperMessage;

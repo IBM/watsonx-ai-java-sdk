@@ -2,7 +2,7 @@
  * Copyright 2025 IBM Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
-package com.ibm.watsonx.ai.chat.streaming;
+package com.ibm.watsonx.ai.chat.internal;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
