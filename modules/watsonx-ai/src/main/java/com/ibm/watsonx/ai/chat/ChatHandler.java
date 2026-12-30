@@ -35,7 +35,7 @@ import com.ibm.watsonx.ai.core.spi.executor.CallbackExecutorProvider;
  * Within a single streaming request, callbacks follow this lifecycle:
  * <ol>
  * <li>{@link #onPartialResponse}, {@link #onPartialThinking}, {@link #onPartialToolCall} - invoked zero or more times as data arrives.
- * {@link #onCompleteToolCall} may occur between partial callbacks for different tools, at most once per tool and after that tool's fragments</li>
+ * {@link #onCompleteToolCall} is invoked at most once per tool after its choice completes</li>
  * <li>{@link #onCompleteResponse} - invoked on successful completion, after all earlier callbacks have returned</li>
  * </ol>
  * Errors are reported through {@link #onError}, which is terminal only when {@link #failOnFirstError()} returns {@code true}.
@@ -121,17 +121,13 @@ public interface ChatHandler {
     /**
      * Called once the model has finished streaming a single tool call and the arguments are fully assembled.
      * <p>
-     * Within each choice, a delta for tool index {@code k} completes pending tools with smaller indexes, a known function name and valid JSON object
-     * arguments, directly or encoded as a JSON string. Missing or blank arguments are treated as an empty object. These completion callbacks precede
-     * the partial callback for index {@code k}, allowing application code to start a tool while the model generates subsequent tools.
+     * Tool fragments can arrive interleaved. After a {@code tool_calls} or {@code stop} finish reason, only tools with a function name and valid JSON
+     * object arguments complete. A configured tool interceptor can correct the arguments before the callback. Arguments may be encoded as a JSON
+     * string. When the provider omits the finish reason, a trailing usage chunk, {@code [DONE]} or the end of the stream completes pending tools only
+     * if all tools in the choice meet these conditions. Missing or blank arguments are treated as an empty object. A delta for a tool already
+     * delivered as complete is reported as an {@link IllegalStateException}.
      * <p>
-     * This early completion assumes the provider does not return to a completed tool index. A later delta for an already completed index is reported
-     * as an {@link IllegalStateException}. Incomplete tools can still receive interleaved fragments and complete when the choice finishes with
-     * {@code tool_calls} or {@code stop}. When no finish reason was provided, a trailing usage chunk, {@code [DONE]} or the end of the stream
-     * completes pending tools only if every tool in the choice has valid JSON object arguments.
-     * <p>
-     * Limits, cancellation, errors or content filtering prevent pending tools from completing. Earlier completion callbacks are not revoked if the
-     * choice is later interrupted. Accumulated tool data remains in any final response.
+     * Limits, cancellation, errors or content filtering prevent pending tools from completing. Accumulated tool data remains in any final response.
      * <p>
      * This method never executes a tool automatically. Application code must invoke or schedule tool execution. All callbacks remain serialized, so
      * blocking this method delays subsequent callbacks in the request. The {@link CompletedToolCall#toolCall()} contains an {@code index} field

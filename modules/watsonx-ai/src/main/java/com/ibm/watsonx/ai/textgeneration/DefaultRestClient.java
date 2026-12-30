@@ -27,6 +27,7 @@ import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
 import com.ibm.watsonx.ai.core.http.SyncHttpClient;
 import com.ibm.watsonx.ai.core.http.interceptors.LoggerInterceptor.LogMode;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures.CancellableFuture;
 
 /**
  * Default implementation of the {@link TextGenerationRestClient} abstract class.
@@ -85,7 +86,7 @@ final class DefaultRestClient extends TextGenerationRestClient {
         if (nonNull(transactionId))
             httpRequest.header(TRANSACTION_ID_HEADER, transactionId);
 
-        var response = new CompletableFuture<Void>();
+        var response = new CancellableFuture<Void>();
         var subscriber = new CancellableSubscriber(handler, response);
         var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> logResponses
             ? BodySubscribers.fromLineSubscriber(
@@ -104,11 +105,17 @@ final class DefaultRestClient extends TextGenerationRestClient {
                 return null;
             });
 
-        response.whenComplete((r, t) -> {
-            if (response.isCancelled() || t != null) {
+        Runnable stop = () -> {
+            try {
                 subscriber.cancelStream();
+            } finally {
                 httpFuture.cancel(true);
             }
+        };
+        response.onCancellation(stop);
+        response.whenComplete((r, t) -> {
+            if (t != null && !response.isCancelled())
+                stop.run();
         });
 
         return response;

@@ -48,6 +48,11 @@ public final class StreamingToolFetcher {
             this.arguments.append(arguments);
     }
 
+    public String arguments() {
+        var value = arguments.toString();
+        return value.isBlank() ? "{}" : value;
+    }
+
     public void setArguments(String arguments) {
         this.arguments = new StringBuffer(arguments);
     }
@@ -100,7 +105,6 @@ public final class StreamingToolFetcher {
         if (isNull(id))
             id = UUID.randomUUID().toString();
 
-        return new CompletedToolCall(completionId, choiceIndex,
-            ToolCall.of(toolIndex, id, name, arguments.toString().isBlank() ? "{}" : arguments.toString()));
+        return new CompletedToolCall(completionId, choiceIndex, ToolCall.of(toolIndex, id, name, arguments()));
     }
 }

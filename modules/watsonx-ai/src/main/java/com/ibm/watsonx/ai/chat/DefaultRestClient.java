@@ -18,13 +18,13 @@ import java.util.concurrent.CompletableFuture;
 import com.ibm.watsonx.ai.chat.decorator.ChatHandlerDecorator;
 import com.ibm.watsonx.ai.chat.interceptor.InterceptorContext;
 import com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber;
-import com.ibm.watsonx.ai.chat.SseEventProcessor;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
 import com.ibm.watsonx.ai.core.SseEventLogger;
 import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
 import com.ibm.watsonx.ai.core.http.SyncHttpClient;
 import com.ibm.watsonx.ai.core.http.interceptors.LoggerInterceptor.LogMode;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures.CancellableFuture;
 
 /**
  * Default implementation of the {@link ChatRestClient} abstract class.
@@ -84,11 +84,12 @@ final class DefaultRestClient extends ChatRestClient {
         if (nonNull(transactionId))
             httpRequest.header(TRANSACTION_ID_HEADER, transactionId);
 
-        var response = new CompletableFuture<ChatResponse>();
+        var response = new CancellableFuture<ChatResponse>();
         var interceptorContext = new InterceptorContext<>(context.chatProvider(), context.chatRequest(), null);
         var chatSubscriber =
             new DefaultChatSubscriber(
-                new SseEventProcessor(textChatRequest.tools(), context.extractionTags(), TextChatResponse::builder),
+                new SseEventProcessor(textChatRequest.tools(), context.extractionTags(), TextChatResponse::builder,
+                    nonNull(context.toolInterceptor())),
                 new ChatHandlerDecorator<>(handler, interceptorContext, context.messageInterceptor(), context.partialResponseInterceptor(),
                     context.toolInterceptor())
             );
@@ -113,9 +114,10 @@ final class DefaultRestClient extends ChatRestClient {
                 return null;
             });
 
-        response.whenComplete((r, t) -> {
-            if (response.isCancelled()) {
+        response.onCancellation(() -> {
+            try {
                 chatSubscriber.cancelStream();
+            } finally {
                 httpFuture.cancel(true);
             }
         });

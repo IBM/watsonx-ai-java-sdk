@@ -28,6 +28,7 @@ import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
 import com.ibm.watsonx.ai.core.http.SyncHttpClient;
 import com.ibm.watsonx.ai.core.http.interceptors.LoggerInterceptor.LogMode;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures.CancellableFuture;
 
 /**
  * Default implementation of the {@link ModelGatewayChatRestClient} abstract class.
@@ -91,11 +92,12 @@ final class DefaultRestClient extends ModelGatewayChatRestClient {
         if (nonNull(transactionId))
             httpRequest.header(TRANSACTION_ID_HEADER, transactionId);
 
-        var response = new CompletableFuture<ChatResponse>();
+        var response = new CancellableFuture<ChatResponse>();
         var interceptorContext = new InterceptorContext<>(context.chatProvider(), context.chatRequest(), null);
         var chatSubscriber =
             new DefaultChatSubscriber(
-                new SseEventProcessor(gatewayRequest.tools(), context.extractionTags(), ModelGatewayChatResponse::builder),
+                new SseEventProcessor(gatewayRequest.tools(), context.extractionTags(), ModelGatewayChatResponse::builder,
+                    nonNull(context.toolInterceptor())),
                 new ChatHandlerDecorator<>(handler, interceptorContext, context.messageInterceptor(), context.partialResponseInterceptor(),
                     context.toolInterceptor())
             );
@@ -120,9 +122,10 @@ final class DefaultRestClient extends ModelGatewayChatRestClient {
                 return null;
             });
 
-        response.whenComplete((r, t) -> {
-            if (response.isCancelled()) {
+        response.onCancellation(() -> {
+            try {
                 chatSubscriber.cancelStream();
+            } finally {
                 httpFuture.cancel(true);
             }
         });
