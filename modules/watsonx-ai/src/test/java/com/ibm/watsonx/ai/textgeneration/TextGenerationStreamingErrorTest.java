@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.textgeneration;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,8 +36,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.deployment.DeploymentService;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
 
 @SuppressWarnings("unchecked")
 @DisabledInNativeImage
@@ -80,6 +84,68 @@ class TextGenerationStreamingErrorTest extends AbstractWatsonxTest {
     @Test
     void should_fail_the_future_when_both_terminal_callbacks_throw() {
         assertCompletionFailure(true);
+    }
+
+    @ParameterizedTest(name = "deployment={0}")
+    @ValueSource(booleans = { false, true })
+    void should_collect_moderation_matches_from_all_generation_events(boolean deployment) {
+        var body = new AtomicReference<BodySubscriber<Void>>();
+        var transport = prepareTransport(body);
+        var subscription = mock(Subscription.class);
+        var partials = new ArrayList<String>();
+        var completions = new ArrayList<TextGenerationResponse>();
+        var errors = new ArrayList<Throwable>();
+
+        withWatsonxServiceMock(() -> {
+            var response = startStream(deployment, new TextGenerationHandler() {
+                @Override
+                public void onPartialResponse(String partialResponse) {
+                    partials.add(partialResponse);
+                }
+
+                @Override
+                public void onCompleteResponse(TextGenerationResponse completeResponse) {
+                    completions.add(completeResponse);
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    errors.add(error);
+                }
+            });
+            body.get().onSubscribe(subscription);
+            body.get().onNext(bytes(
+                """
+                    data: {"model_id":"model","results":[{"generated_text":"","input_token_count":6,"moderations":{"hap":[],"pii":[{"score":0.9,"input":true,"entity":"Person"},{"score":0.8,"input":true,"entity":"EmailAddress"}]}}]}
+
+                    data: {"results":[{"generated_text":"Hi","generated_token_count":1,"stop_reason":"not_finished","moderations":{"hap":[{"score":0.5,"input":false}],"pii":[]}}]}
+
+                    data: {"results":[{"moderations":{"pii":[{"score":0.7,"input":false,"entity":"PhoneNumber"}],"granite_guardian":[{"score":0.6,"input":true}]}}]}
+
+                    data: {"results":[{"generated_text":" there","generated_token_count":1,"stop_reason":"eos_token"}]}
+
+                    """));
+            assertFalse(response.isDone());
+            body.get().onComplete();
+            transport.complete(mock(HttpResponse.class));
+
+            assertNull(assertDoesNotThrow(() -> response.get(5, TimeUnit.SECONDS)));
+            assertEquals(List.of("Hi", " there"), partials);
+            assertEquals(List.of(), errors);
+            assertEquals(1, completions.size());
+            assertEquals("Hi there", completions.get(0).toText());
+            var result = completions.get(0).results().get(0);
+            assertEquals(6, result.inputTokenCount());
+            assertEquals(2, result.generatedTokenCount());
+            assertEquals("eos_token", result.stopReason());
+            var moderations = result.moderations();
+            assertNotNull(moderations);
+            assertEquals(List.of(new ModerationResult(0.5f, false, null, null, null)), moderations.hapMatches());
+            assertEquals(List.of("Person", "EmailAddress", "PhoneNumber"), moderations.piiMatches().stream().map(ModerationResult::entity).toList());
+            assertEquals(List.of(true, true, false), moderations.piiMatches().stream().map(ModerationResult::input).toList());
+            assertEquals(List.of(new ModerationResult(0.6f, true, null, null, null)), moderations.graniteGuardianMatches());
+            verify(subscription, never()).cancel();
+        });
     }
 
     private void assertCompletionFailure(boolean errorCallbackThrows) {

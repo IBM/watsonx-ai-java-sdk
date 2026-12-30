@@ -7,8 +7,11 @@ package com.ibm.watsonx.ai.textgeneration;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
+import java.util.ArrayList;
 import java.util.List;
 import com.ibm.watsonx.ai.core.Json;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResults;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.Result;
 
 /**
@@ -48,7 +51,8 @@ public interface TextGenerationSubscriber {
     }
 
     /**
-     * Creates a {@link TextGenerationSubscriber} that processes streamed chat responses from the watsonx.ai API.
+     * Creates a {@link TextGenerationSubscriber} that processes streamed text generation responses and includes the moderation matches in the
+     * completed response.
      * <p>
      * Callback failures propagate to the caller, which is responsible for reporting the error and completing the streaming operation.
      *
@@ -63,6 +67,10 @@ public interface TextGenerationSubscriber {
             private volatile String stopReason;
             private volatile boolean pendingSSEError = false;
             private final StringBuffer buffer = new StringBuffer();
+            private boolean moderationReceived;
+            private List<ModerationResult> hapMatches;
+            private List<ModerationResult> piiMatches;
+            private List<ModerationResult> graniteGuardianMatches;
 
             @Override
             public void onNext(String partialMessage) {
@@ -111,6 +119,14 @@ public interface TextGenerationSubscriber {
                 if (nonNull(result.stopReason()))
                     stopReason = result.stopReason();
 
+                if (nonNull(result.moderations())) {
+                    var moderations = result.moderations();
+                    moderationReceived = true;
+                    hapMatches = appendMatches(hapMatches, moderations.hapMatches());
+                    piiMatches = appendMatches(piiMatches, moderations.piiMatches());
+                    graniteGuardianMatches = appendMatches(graniteGuardianMatches, moderations.graniteGuardianMatches());
+                }
+
                 if (nonNull(result.generatedText()) && !result.generatedText().isEmpty()) {
                     buffer.append(result.generatedText());
 
@@ -125,11 +141,21 @@ public interface TextGenerationSubscriber {
 
             @Override
             public void onComplete() {
+                var moderations = moderationReceived ? ModerationResults.ofMatches(hapMatches, piiMatches, graniteGuardianMatches) : null;
                 var result = List.of(new Result(buffer.toString(), stopReason, generatedTokenCount,
-                    inputTokenCount, null, null, null, null));
+                    inputTokenCount, null, null, null, moderations));
 
                 handler.onCompleteResponse(new TextGenerationResponse(modelId, null, null, result));
             }
         };
+    }
+
+    private static List<ModerationResult> appendMatches(List<ModerationResult> accumulated, List<ModerationResult> matches) {
+        if (isNull(matches))
+            return accumulated;
+        if (isNull(accumulated))
+            return new ArrayList<>(matches);
+        accumulated.addAll(matches);
+        return accumulated;
     }
 }
