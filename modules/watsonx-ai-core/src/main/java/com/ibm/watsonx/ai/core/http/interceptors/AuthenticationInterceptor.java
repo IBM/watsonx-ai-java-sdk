@@ -9,9 +9,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.auth.cp4d.CP4DAuthenticator;
 import com.ibm.watsonx.ai.core.auth.ibmcloud.IBMCloudAuthenticator;
+import com.ibm.watsonx.ai.core.exception.AuthenticationTokenExpiredException;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.http.AsyncHttpInterceptor;
 import com.ibm.watsonx.ai.core.http.SyncHttpInterceptor;
@@ -38,14 +41,25 @@ public final class AuthenticationInterceptor implements SyncHttpInterceptor, Asy
         // Built-in authenticators return a separate waiter for each caller. A custom authenticator may share its future.
         if (authenticator instanceof IBMCloudAuthenticator || authenticator instanceof CP4DAuthenticator)
             chain.onCancellation(() -> token.cancel(false));
-        return token.thenCompose(value -> chain.proceed(requestWithAuthHeader(request, value), bodyHandler));
+        return token.thenCompose(value -> chain.proceed(requestWithAuthHeader(request, value), bodyHandler)
+            .whenComplete((response, error) -> {
+                while ((error instanceof CompletionException || error instanceof ExecutionException) && error.getCause() != null)
+                    error = error.getCause();
+                if (error instanceof AuthenticationTokenExpiredException expired)
+                    invalidateToken(value, expired);
+            }));
     }
 
     @Override
     public <T> HttpResponse<T> intercept(HttpRequest request, BodyHandler<T> bodyHandler, int index, Chain chain)
         throws WatsonxException, IOException, InterruptedException {
         var token = authenticator.token();
-        return chain.proceed(requestWithAuthHeader(request, token), bodyHandler);
+        try {
+            return chain.proceed(requestWithAuthHeader(request, token), bodyHandler);
+        } catch (AuthenticationTokenExpiredException expired) {
+            invalidateToken(token, expired);
+            throw expired;
+        }
     }
 
     // Creates a copy of the given request with the appropriate Authorization header.
@@ -54,5 +68,14 @@ public final class AuthenticationInterceptor implements SyncHttpInterceptor, Asy
         return HttpRequest.newBuilder(request, (key, value) -> true)
             .header("Authorization", authorization)
             .build();
+    }
+
+    private void invalidateToken(String token, AuthenticationTokenExpiredException expired) {
+        try {
+            authenticator.invalidateToken(token);
+        } catch (RuntimeException invalidationFailure) {
+            if (invalidationFailure != expired)
+                expired.addSuppressed(invalidationFailure);
+        }
     }
 }

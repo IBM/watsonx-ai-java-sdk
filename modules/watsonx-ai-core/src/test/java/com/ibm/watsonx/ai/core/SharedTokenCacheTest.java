@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,50 @@ import com.ibm.watsonx.ai.core.internal.SharedTokenCache;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 
 class SharedTokenCacheTest {
+
+    @Test
+    void should_keep_a_new_token_after_a_late_expiration_report_for_the_previous_token() throws Exception {
+        var refresh = new CompletableFuture<String>();
+        var calls = new AtomicInteger();
+        var cache = new SharedTokenCache<String>(Objects::isNull,
+            () -> calls.incrementAndGet() == 1 ? completedFuture("old") : refresh);
+        assertEquals("old", cache.token());
+
+        cache.invalidate("old"::equals);
+        var waiting = cache.tokenAsync();
+        cache.invalidate("old"::equals);
+        assertFalse(waiting.isDone());
+        refresh.complete("fresh");
+        assertEquals("fresh", waiting.get(3, TimeUnit.SECONDS));
+
+        cache.invalidate("old"::equals);
+        assertEquals("fresh", cache.token());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void should_not_restore_an_invalidated_token_after_a_refresh_fails() {
+        var expired = new AtomicBoolean();
+        var calls = new AtomicInteger();
+        var refresh = new CompletableFuture<String>();
+        var cache = new SharedTokenCache<String>(token -> isNull(token) || expired.get(),
+            () -> switch(calls.incrementAndGet()) {
+                case 1 -> completedFuture("old");
+                case 2 -> refresh;
+                default -> completedFuture("fresh");
+            });
+        assertEquals("old", cache.token());
+
+        expired.set(true);
+        var waiting = cache.tokenAsync();
+        cache.invalidate("old"::equals);
+        refresh.completeExceptionally(new IOException("Token endpoint unavailable"));
+        assertThrows(ExecutionException.class, () -> waiting.get(3, TimeUnit.SECONDS));
+
+        expired.set(false);
+        assertEquals("fresh", cache.token());
+        assertEquals(3, calls.get());
+    }
 
     @Test
     void should_expire_an_acquisition_and_ignore_a_late_response_when_the_source_cannot_be_cancelled() throws Exception {

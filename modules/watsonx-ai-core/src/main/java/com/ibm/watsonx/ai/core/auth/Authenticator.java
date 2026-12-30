@@ -34,6 +34,14 @@ public interface Authenticator {
     CompletableFuture<String> tokenAsync();
 
     /**
+     * Reports that the service rejected the supplied token as expired. Authenticators that cache tokens can discard that token so a subsequent
+     * request retrieves a replacement. Implementations should preserve any newer token already cached. The default implementation does nothing.
+     *
+     * @param token the token used by the rejected request
+     */
+    default void invalidateToken(String token) {}
+
+    /**
      * Returns the authentication scheme.
      *
      * @return the authentication scheme as a {@link String}
