@@ -26,6 +26,7 @@ final class HttpErrorMapper {
         } catch (RuntimeException cause) {
             return new WatsonxException(body, statusCode, null, cause);
         }
-        return HttpUtils.mapWatsonxException(new WatsonxException(body, statusCode, details));
+        var failure = new WatsonxException(body, statusCode, details);
+        return details.errors() == null || details.errors().isEmpty() ? failure : HttpUtils.mapWatsonxException(failure);
     }
 }

@@ -315,6 +315,20 @@ public class SseEventProcessorTest {
     }
 
     @Test
+    void should_preserve_structured_sse_error_with_empty_details() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+        var payload = "{\"status_code\":500,\"errors\":[]}";
+
+        processor.processChunk("event: error");
+        var result = processor.processChunk("data: " + payload);
+
+        var error = assertInstanceOf(WatsonxException.class, result.error());
+        assertEquals(500, error.statusCode());
+        assertEquals(payload, error.getMessage());
+        assertTrue(error.details().orElseThrow().errors().isEmpty());
+    }
+
+    @Test
     void should_preserve_unrecognized_sse_errors_without_inventing_a_status() {
         for (var payload : List.of(
             "service error",

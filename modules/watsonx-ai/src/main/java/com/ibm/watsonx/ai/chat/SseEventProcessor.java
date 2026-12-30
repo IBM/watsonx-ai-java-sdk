@@ -297,7 +297,8 @@ public class SseEventProcessor {
                 int statusCode = new BigDecimal(status.toString()).intValueExact();
                 if (statusCode >= 400 && statusCode <= 599) {
                     var details = HttpUtils.parseErrorBody(statusCode, messageData, "application/json");
-                    return HttpUtils.mapWatsonxException(new WatsonxException(messageData, statusCode, details));
+                    var failure = new WatsonxException(messageData, statusCode, details);
+                    return isNull(details.errors()) || details.errors().isEmpty() ? failure : HttpUtils.mapWatsonxException(failure);
                 }
             }
         } catch (ArithmeticException | JsonException | NumberFormatException ignored) {}

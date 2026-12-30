@@ -217,11 +217,12 @@ public final class HttpUtils {
      *
      * @param exception the generic {@link WatsonxException} to map
      * @return the mapped specific {@link WatsonxException}, or the original exception if it cannot be classified
+     * @throws WatsonxException the original exception if its details are absent or contain no errors
      */
     public static WatsonxException mapWatsonxException(WatsonxException exception) {
         var details = exception.details().orElse(null);
         if (isNull(details) || isNull(details.errors()) || details.errors().isEmpty())
-            return exception;
+            throw exception;
 
         Error first = details.errors().get(0);
 

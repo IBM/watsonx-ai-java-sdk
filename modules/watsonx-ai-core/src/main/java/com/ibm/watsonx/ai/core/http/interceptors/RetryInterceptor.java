@@ -129,7 +129,7 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
 
                 if (attempt > 0) {
                     logger.debug("Retrying request \"{}\" ({}/{}) after failure: {}", requestId, attempt, maxRetries,
-                        exception.getMessage());
+                        exception.getClass().getSimpleName());
                 }
 
                 if (attempt > 0 && !timeout.isZero()) {
@@ -242,7 +242,8 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
             var delay = track(new CompletableFuture<Void>());
             watch(delay.thenRunAsync(() -> {
                 if (!response.isDone()) {
-                    logger.debug("Retrying request \"{}\" ({}/{}) after failure: {}", requestId, attempt + 1, maxRetries, cause.getMessage());
+                    logger.debug("Retrying request \"{}\" ({}/{}) after failure: {}", requestId, attempt + 1, maxRetries,
+                        cause.getClass().getSimpleName());
                     chain.resetToIndex(index + 1);
                     execute(attempt + 1, nextTimeout);
                 }
