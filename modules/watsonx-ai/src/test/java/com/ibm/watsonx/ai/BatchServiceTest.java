@@ -1931,6 +1931,19 @@ public class BatchServiceTest extends AbstractWatsonxTest {
     class Cleanup {
 
         @Test
+        void should_reject_cleanup_flags_before_uploading_for_a_submit_only_job() {
+            var service = batchServiceWith(stubInputFile());
+            var requests = List.of(
+                BatchCreateRequest.builder().removeUploadedFile(true).build(),
+                BatchCreateRequest.builder().removeOutputFile(true).build());
+
+            for (var request : requests)
+                assertThrows(IllegalArgumentException.class, () -> service.submit(new ByteArrayInputStream(new byte[0]), "input.jsonl", request));
+
+            wireMock.verify(0, postRequestedFor(urlPathEqualTo("/ml/v1/files")));
+        }
+
+        @Test
         void should_delete_uploaded_input_when_batch_submission_fails() throws Exception {
             assertInputCleanupAfterSubmissionFailure(true);
         }

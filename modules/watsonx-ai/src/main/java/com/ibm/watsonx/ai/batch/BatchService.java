@@ -8,6 +8,7 @@ import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.Objects.requireNonNullElseGet;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -252,7 +253,7 @@ public class BatchService extends ScopedService {
      * @return a {@link BatchData} object containing the metadata of the submitted batch job
      */
     public BatchData submit(InputStream inputStream, String fileName, BatchCreateRequest parameters) {
-        return submit(prepareRequest(inputStream, fileName, parameters));
+        return submit(prepareRequest(inputStream, fileName, parameters, false));
     }
 
     /**
@@ -267,7 +268,7 @@ public class BatchService extends ScopedService {
      * @return a list of {@link BatchResult} containing the deserialized responses
      */
     public <T> List<BatchResult<T>> submitAndFetch(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz) {
-        return submitAndFetch(prepareRequest(inputStream, fileName, parameters), clazz, true);
+        return submitAndFetch(prepareRequest(inputStream, fileName, parameters, true), clazz, true);
     }
 
     /**
@@ -471,14 +472,7 @@ public class BatchService extends ScopedService {
 
         var projectSpace = resolveProjectSpace(request);
         var endpoint = nonNull(request.endpoint()) ? request.endpoint() : this.endpoint;
-        var removeUploadedFile = requireNonNullElse(request.removeUploadedFile(), false);
-        var removeOutputFile = requireNonNullElse(request.removeOutputFile(), false);
-
-        if (removeUploadedFile)
-            throw new IllegalArgumentException("removeUploadedFile is not supported for the async method");
-
-        if (removeOutputFile)
-            throw new IllegalArgumentException("removeOutputFile is not supported for the async method");
+        validateAsyncCleanup(request);
 
         return client.submit(
             BatchCreateRequest.builder(request)
@@ -616,17 +610,21 @@ public class BatchService extends ScopedService {
      * @param inputStream the input stream of the file to upload
      * @param fileName the name of the file to upload
      * @param parameters optional {@link BatchCreateRequest} providing additional parameters; {@code inputFileId} must not be set
+     * @param waitForCompletion whether the caller waits for the batch job to complete
      * @return a {@link BatchCreateRequest} ready to be submitted, with {@code inputFileId} set
      * @throws IllegalArgumentException if {@code parameters.inputFileId} is already set
      */
-    private BatchCreateRequest prepareRequest(InputStream inputStream, String fileName, BatchCreateRequest parameters) {
+    private BatchCreateRequest prepareRequest(InputStream inputStream, String fileName, BatchCreateRequest parameters, boolean waitForCompletion) {
         requireNonNull(inputStream, "inputstream cannot be null");
         requireNonNull(fileName, "fileName cannot be null");
-        parameters = requireNonNullElse(parameters, BatchCreateRequest.builder().build());
+        parameters = requireNonNullElseGet(parameters, () -> BatchCreateRequest.builder().build());
 
         if (nonNull(parameters.inputFileId()))
             throw new IllegalArgumentException(
                 "parameters.inputFileId must not be set when submitting via file upload, the inputFileId is assigned automatically after upload");
+
+        if (!waitForCompletion)
+            validateAsyncCleanup(parameters);
 
         var projectSpace = resolveProjectSpace(parameters);
         var fileId = fileService.upload(FileUploadRequest.builder()
@@ -638,6 +636,14 @@ public class BatchService extends ScopedService {
             .transactionId(parameters.transactionId())
             .build()).id();
         return BatchCreateRequest.builder(parameters).inputFileId(fileId).build();
+    }
+
+    private static void validateAsyncCleanup(BatchCreateRequest request) {
+        if (Boolean.TRUE.equals(request.removeUploadedFile()))
+            throw new IllegalArgumentException("removeUploadedFile is not supported for the async method");
+
+        if (Boolean.TRUE.equals(request.removeOutputFile()))
+            throw new IllegalArgumentException("removeOutputFile is not supported for the async method");
     }
 
     /**
