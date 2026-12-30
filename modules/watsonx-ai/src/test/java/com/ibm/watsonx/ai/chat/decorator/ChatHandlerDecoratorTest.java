@@ -7,6 +7,7 @@ package com.ibm.watsonx.ai.chat.decorator;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,7 @@ import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatRequest;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.interceptor.ToolInterceptor;
+import com.ibm.watsonx.ai.chat.internal.ConsumerChatHandler;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.PartialToolCall;
@@ -320,5 +322,49 @@ public class ChatHandlerDecoratorTest {
         decorator.get().awaitCallbacks().join();
 
         assertEquals(List.of("partialResponse"), recorder.events);
+    }
+
+    @Test
+    void should_fail_on_first_error_with_consumers() {
+        var answerOnly = new ChatHandlerDecorator<ChatRequest>(new ConsumerChatHandler(ignored -> {}), null, null, null, null);
+        var answerAndThinking =
+            new ChatHandlerDecorator<ChatRequest>(new ConsumerChatHandler(ignored -> {}, ignored -> {}), null, null, null, null);
+
+        assertTrue(answerOnly.failOnFirstError());
+        assertTrue(answerAndThinking.failOnFirstError());
+    }
+
+    @Test
+    void should_forward_answer_and_thinking_tokens_to_their_consumers() {
+        var answer = new ArrayList<String>();
+        var thinking = new ArrayList<String>();
+        var decorator = new ChatHandlerDecorator<ChatRequest>(new ConsumerChatHandler(answer::add, thinking::add), null, null, null, null);
+
+        decorator.onPartialResponse("a", null);
+        decorator.onPartialThinking("t", null);
+        decorator.onPartialResponse("b", null);
+        decorator.awaitCallbacks().join();
+
+        assertEquals(List.of("a", "b"), answer);
+        assertEquals(List.of("t"), thinking);
+    }
+
+    @Test
+    void should_ignore_thinking_tokens_when_only_the_answer_consumer_is_given() {
+        var answer = new ArrayList<String>();
+        var decorator = new ChatHandlerDecorator<ChatRequest>(new ConsumerChatHandler(answer::add), null, null, null, null);
+
+        decorator.onPartialThinking("t", null);
+        decorator.onPartialResponse("a", null);
+        decorator.awaitCallbacks().join();
+
+        assertEquals(List.of("a"), answer);
+    }
+
+    @Test
+    void should_reject_null_consumers() {
+        assertThrows(NullPointerException.class, () -> new ConsumerChatHandler(null));
+        assertThrows(NullPointerException.class, () -> new ConsumerChatHandler(null, ignored -> {}));
+        assertThrows(NullPointerException.class, () -> new ConsumerChatHandler(ignored -> {}, null));
     }
 }

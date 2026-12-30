@@ -22,8 +22,8 @@ import com.ibm.watsonx.ai.chat.interceptor.InterceptorContext;
 import com.ibm.watsonx.ai.chat.interceptor.MessageInterceptor;
 import com.ibm.watsonx.ai.chat.interceptor.PartialResponseInterceptor;
 import com.ibm.watsonx.ai.chat.interceptor.ToolInterceptor;
+import com.ibm.watsonx.ai.chat.internal.ConsumerChatHandler;
 import com.ibm.watsonx.ai.chat.model.ChatMessage;
-import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.Tool;
 import com.ibm.watsonx.ai.chat.model.UserMessage;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
@@ -170,12 +170,7 @@ public class ModelGatewayChatService extends WatsonxService implements ChatProvi
      * @return a {@link CompletableFuture} that completes with the final {@link ChatResponse}
      */
     public CompletableFuture<ChatResponse> chatStreaming(ModelGatewayChatRequest chatRequest, Consumer<String> onResponse) {
-        return chatStreaming(chatRequest, new ChatHandler() {
-            @Override
-            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                onResponse.accept(partialResponse);
-            }
-        });
+        return chatStreaming(chatRequest, new ConsumerChatHandler(onResponse));
     }
 
     /**
@@ -188,17 +183,7 @@ public class ModelGatewayChatService extends WatsonxService implements ChatProvi
      */
     public CompletableFuture<ChatResponse> chatStreaming(ModelGatewayChatRequest chatRequest, Consumer<String> onResponse,
         Consumer<String> onThinking) {
-        return chatStreaming(chatRequest, new ChatHandler() {
-            @Override
-            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                onResponse.accept(partialResponse);
-            }
-
-            @Override
-            public void onPartialThinking(String partialThinking, PartialChatResponse partialChatResponse) {
-                onThinking.accept(partialThinking);
-            }
-        });
+        return chatStreaming(chatRequest, new ConsumerChatHandler(onResponse, onThinking));
     }
 
     /**
@@ -386,12 +371,7 @@ public class ModelGatewayChatService extends WatsonxService implements ChatProvi
      */
     public CompletableFuture<ChatResponse> chatStreaming(
         List<ChatMessage> messages, ModelGatewayChatParameters parameters, List<Tool> tools, Consumer<String> handler) {
-        return chatStreaming(messages, parameters, tools, new ChatHandler() {
-            @Override
-            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                handler.accept(partialResponse);
-            }
-        });
+        return chatStreaming(messages, parameters, tools, new ConsumerChatHandler(handler));
     }
 
     /**
@@ -415,17 +395,7 @@ public class ModelGatewayChatService extends WatsonxService implements ChatProvi
      * @return a {@link CompletableFuture} that completes when the stream finishes or fails
      */
     public CompletableFuture<ChatResponse> chatStreaming(List<ChatMessage> messages, Consumer<String> onResponse, Consumer<String> onThinking) {
-        return chatStreaming(messages, (ModelGatewayChatParameters) null, (List<Tool>) null, new ChatHandler() {
-            @Override
-            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                onResponse.accept(partialResponse);
-            }
-
-            @Override
-            public void onPartialThinking(String partialThinking, PartialChatResponse partialChatResponse) {
-                onThinking.accept(partialThinking);
-            }
-        });
+        return chatStreaming(messages, (ModelGatewayChatParameters) null, (List<Tool>) null, new ConsumerChatHandler(onResponse, onThinking));
     }
 
     /**
@@ -471,17 +441,7 @@ public class ModelGatewayChatService extends WatsonxService implements ChatProvi
     public CompletableFuture<ChatResponse> chatStreaming(
         List<ChatMessage> messages, ModelGatewayChatParameters parameters, List<Tool> tools, Consumer<String> onResponse,
         Consumer<String> onThinking) {
-        return chatStreaming(messages, parameters, tools, new ChatHandler() {
-            @Override
-            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                onResponse.accept(partialResponse);
-            }
-
-            @Override
-            public void onPartialThinking(String partialThinking, PartialChatResponse partialChatResponse) {
-                onThinking.accept(partialThinking);
-            }
-        });
+        return chatStreaming(messages, parameters, tools, new ConsumerChatHandler(onResponse, onThinking));
     }
 
     /**
