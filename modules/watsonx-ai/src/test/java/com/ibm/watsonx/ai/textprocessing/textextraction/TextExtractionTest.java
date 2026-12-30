@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -2380,17 +2381,12 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
 
     @Test
-    void should_delete_uploaded_file_when_post_extraction_returns_error() throws Exception {
+    void should_retain_uploaded_file_when_the_creation_status_is_uncertain() throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
-            .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .willReturn(aResponse().withStatus(200)));
-
-        cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
             .withHeader("Authorization", equalTo("Bearer my-super-token"))
             .willReturn(aResponse().withStatus(200)));
 
@@ -2405,16 +2401,17 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         var ex = assertThrows(WatsonxException.class, () -> textExtractionService.uploadExtractAndFetch(file, parameters));
         assertEquals(500, ex.statusCode());
 
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))), 1);
         cosServer.verify(1, putRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
+        verify(mockAuthenticator, never()).tokenAsync();
     }
 
-    @Test
-    void should_cancel_job_and_delete_uploaded_file_when_polling_returns_error() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = { 204, 404, 409 })
+    void should_delete_uploaded_file_only_when_cancellation_is_confirmed(int cancellationStatus) throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
+        if (cancellationStatus == 204)
+            when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
         var outputFileName = FILE_NAME.replace(".pdf", ".md");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
@@ -2438,7 +2435,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         watsonxServer.stubFor(delete("/ml/v1/text/extractions/%s?version=%s&project_id=%s".formatted(PROCESS_EXTRACTION_ID, API_VERSION, "projectid"))
             .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .willReturn(aResponse().withStatus(204)));
+            .willReturn(aResponse().withStatus(cancellationStatus)));
 
         TextExtractionParameters parameters = TextExtractionParameters.builder()
             .removeUploadedFile(true)
@@ -2448,8 +2445,10 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         assertEquals(500, ex.statusCode());
 
         watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))), 1);
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
+        if (cancellationStatus == 204)
+            waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))), 1);
+        else
+            verify(mockAuthenticator, never()).tokenAsync();
     }
 
     @Test

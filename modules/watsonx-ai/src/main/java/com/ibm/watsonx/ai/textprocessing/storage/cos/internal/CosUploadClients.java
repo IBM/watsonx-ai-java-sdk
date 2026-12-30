@@ -4,23 +4,23 @@
  */
 package com.ibm.watsonx.ai.textprocessing.storage.cos.internal;
 
+import static java.util.Objects.requireNonNull;
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.Function;
 import org.slf4j.event.Level;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.http.logging.HttpRequestLogger;
 import com.ibm.watsonx.ai.core.http.logging.HttpResponseLogger;
 import com.ibm.watsonx.ai.textprocessing.storage.cos.CosStorageRestClient;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.LoadingCache;
 
 /**
  * Internal cache of lazily initialized COS upload clients, sharing one configuration across buckets.
  */
 public final class CosUploadClients {
 
-    private final Map<String, CosStorageRestClient> clients = new HashMap<>();
+    private final LoadingCache<String, CosStorageRestClient> clients = new LoadingCache<>();
     private final Function<String, CosStorageRestClient> clientFactory;
 
     /**
@@ -61,7 +61,7 @@ public final class CosUploadClients {
      * @param bucket the destination bucket
      * @return the configured COS client
      */
-    public synchronized CosStorageRestClient get(String bucket) {
-        return clients.computeIfAbsent(bucket, clientFactory);
+    public CosStorageRestClient get(String bucket) {
+        return clients.get(requireNonNull(bucket, "bucket cannot be null"), clientFactory);
     }
 }

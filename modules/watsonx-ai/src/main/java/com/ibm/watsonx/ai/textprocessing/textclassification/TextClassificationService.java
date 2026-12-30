@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.CloudRegion;
@@ -31,6 +30,7 @@ import com.ibm.watsonx.ai.textprocessing.DocumentReference;
 import com.ibm.watsonx.ai.textprocessing.Status;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageFactory;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageOperations;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.LoadingCache;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationResponse.ClassificationResult;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationRestClient.DeleteClassificationRequest;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationRestClient.FetchClassificationDetailsRequest;
@@ -66,7 +66,7 @@ public class TextClassificationService extends ScopedService {
     private final String cosUrl;
     private final DocumentReference documentReference;
     private final TextClassificationRestClient client;
-    private final ConcurrentHashMap<String, StorageOperations> cosServiceCache = new ConcurrentHashMap<>();
+    private final LoadingCache<String, StorageOperations> cosServiceCache = new LoadingCache<>();
     private final ProjectService lazyProjectService;
     private final Authenticator authenticator;
     private final Authenticator cosAuthenticator;
@@ -250,7 +250,7 @@ public class TextClassificationService extends ScopedService {
      * @return The classification result.
      */
     public ClassificationResult classifyAndFetch(String absolutePath, TextClassificationParameters parameters) throws TextClassificationException {
-        return classifyAndFetch(UUID.randomUUID().toString(), absolutePath, parameters, absolutePath);
+        return classifyAndFetch(UUID.randomUUID().toString(), absolutePath, parameters);
     }
 
     /**
@@ -285,7 +285,7 @@ public class TextClassificationService extends ScopedService {
         } catch (FileNotFoundException e) {
             throw new TextClassificationException("file_not_found", e.getMessage(), e);
         }
-        return classifyAndFetch(requestId, file.getName(), parameters, file.getName());
+        return classifyAndFetch(requestId, file.getName(), parameters);
     }
 
     /**
@@ -314,7 +314,7 @@ public class TextClassificationService extends ScopedService {
         throws TextClassificationException {
         var requestId = UUID.randomUUID().toString();
         upload(requestId, is, fileName, parameters, true);
-        return classifyAndFetch(requestId, fileName, parameters, fileName);
+        return classifyAndFetch(requestId, fileName, parameters);
     }
 
     /**
@@ -450,17 +450,15 @@ public class TextClassificationService extends ScopedService {
             throw new IllegalStateException(
                 "ContainerReference storage requires a projectId - spaceId alone is not supported for container uploads.");
 
-        var cached = cosServiceCache.get(effectiveProjectId);
-        if (cached != null)
-            return cached;
-
-        boolean wasInterrupted = Thread.interrupted();
-        try {
-            return cosServiceCache.computeIfAbsent(effectiveProjectId, this::resolveCosServiceForProject);
-        } finally {
-            if (wasInterrupted)
-                Thread.currentThread().interrupt();
-        }
+        return cosServiceCache.get(effectiveProjectId, projectId -> {
+            boolean wasInterrupted = Thread.interrupted();
+            try {
+                return resolveCosServiceForProject(projectId);
+            } finally {
+                if (wasInterrupted)
+                    Thread.currentThread().interrupt();
+            }
+        });
     }
 
     private String resolveEffectiveProjectId(TextClassificationParameters parameters) {
@@ -532,21 +530,16 @@ public class TextClassificationService extends ScopedService {
     }
 
     // Starts the text classification and waits until the result is ready.
-    private ClassificationResult classifyAndFetch(String requestId, String absolutePath, TextClassificationParameters parameters, String uploadedPath)
+    private ClassificationResult classifyAndFetch(String requestId, String absolutePath, TextClassificationParameters parameters)
         throws TextClassificationException {
         requireNonNull(requestId, "requestId cannot be null");
         requireNonNull(absolutePath, "absolutePath cannot be null");
 
+        var textClassificationResponse = startClassification(requestId, absolutePath, parameters, true);
         try {
-            var textClassificationResponse = startClassification(requestId, absolutePath, parameters, true);
             return getClassificationResult(textClassificationResponse);
         } finally {
-            if (nonNull(parameters) && parameters.isRemoveUploadedFile()) {
-                DocumentReference effectiveDoc = parameters.documentReference() != null
-                    ? parameters.documentReference()
-                    : this.documentReference;
-                cleanUpUploadedFile(requestId, uploadedPath, effectiveDoc, resolveEffectiveProjectId(parameters));
-            }
+            cleanUpUploadedFile(requestId, absolutePath, parameters);
         }
     }
 
@@ -679,13 +672,13 @@ public class TextClassificationService extends ScopedService {
             return response;
         } catch (InterruptedException e) {
             try {
-                cleanUpAfterAbortedClassification(processId, projectId, spaceId, transactionId);
+                cleanUpAfterAbortedClassification(processId, requestId, path, parameters);
             } finally {
                 Thread.currentThread().interrupt();
             }
             throw new TextClassificationException("interrupted", e.getMessage(), e);
         } catch (TextClassificationException | RuntimeException e) {
-            cleanUpAfterAbortedClassification(processId, projectId, spaceId, transactionId);
+            cleanUpAfterAbortedClassification(processId, requestId, path, parameters);
             throw e;
         }
     }
@@ -696,30 +689,36 @@ public class TextClassificationService extends ScopedService {
                 .formatted(path, timeout.toMillis()));
     }
 
-    // Cancels the classification job on timeout, interrupt, or fetch error. Logs but never throws.
-    private void cleanUpAfterAbortedClassification(String processId, String projectId, String spaceId,
-        String transactionId) {
+    // Keeps the source document available until the server confirms cancellation.
+    private void cleanUpAfterAbortedClassification(String processId, String requestId, String path, TextClassificationParameters parameters) {
+        if (isNull(processId))
+            return;
 
-        if (nonNull(processId)) {
-            boolean wasInterrupted = Thread.interrupted();
-            try {
-                deleteRequest(
-                    processId,
-                    TextClassificationDeleteParameters.builder()
-                        .projectId(projectId)
-                        .spaceId(spaceId)
-                        .transactionId(transactionId)
-                        .build());
-            } catch (Exception e) {
-                logger.warn("Failed to cancel classification job {}: {}", processId, e.getMessage(), e);
-            } finally {
-                if (wasInterrupted)
-                    Thread.currentThread().interrupt();
-            }
+        var scope = resolveProjectSpace(parameters);
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            var deleted = deleteRequest(
+                processId,
+                TextClassificationDeleteParameters.builder()
+                    .projectId(scope.projectId())
+                    .spaceId(scope.spaceId())
+                    .transactionId(nonNull(parameters) ? parameters.transactionId() : null)
+                    .build());
+            if (deleted)
+                cleanUpUploadedFile(requestId, path, parameters);
+        } catch (Exception e) {
+            logger.warn("Failed to cancel classification job {}: {}", processId, e.getMessage(), e);
+        } finally {
+            if (wasInterrupted)
+                Thread.currentThread().interrupt();
         }
     }
 
-    private void cleanUpUploadedFile(String requestId, String path, DocumentReference effectiveDoc, String effectiveProjectId) {
+    private void cleanUpUploadedFile(String requestId, String path, TextClassificationParameters parameters) {
+        if (isNull(parameters) || !parameters.isRemoveUploadedFile())
+            return;
+
+        var effectiveDoc = requireNonNullElse(parameters.documentReference(), this.documentReference);
         try {
             if (effectiveDoc instanceof CosReference cosRef)
                 client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), path))
@@ -728,7 +727,7 @@ public class TextClassificationService extends ScopedService {
                         return false;
                     });
             else if (effectiveDoc instanceof ContainerReference)
-                getOrResolveCosService(effectiveProjectId).deleteFileAsync(requestId, path);
+                getOrResolveCosService(resolveEffectiveProjectId(parameters)).deleteFileAsync(requestId, path);
         } catch (Exception e) {
             logger.warn("Failed to delete uploaded file {}: {}", path, e.getMessage(), e);
         }
