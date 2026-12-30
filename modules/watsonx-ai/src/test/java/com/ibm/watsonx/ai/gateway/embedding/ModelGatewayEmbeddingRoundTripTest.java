@@ -20,6 +20,17 @@ import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingResponse.Usage;
 public class ModelGatewayEmbeddingRoundTripTest {
 
     @Test
+    void should_round_trip_the_gateway_embedding_payload() {
+        var request = new ModelGatewayEmbeddingPayload("embedding-model", List.of("Example text"), 128, "float", "user-id");
+        var json = Json.toJson(request);
+
+        JSONAssert.assertEquals("""
+            {"model": "embedding-model", "input": ["Example text"], "dimensions": 128, "encoding_format": "float", "user": "user-id"}
+            """, json, true);
+        assertEquals(request, Json.fromJson(json, ModelGatewayEmbeddingPayload.class));
+    }
+
+    @Test
     void should_serialize_the_base64_embedding_in_the_shape_the_gateway_sent_it() {
 
         var base64 = encodeFloats(0.1f, 0.2f, 0.3f);

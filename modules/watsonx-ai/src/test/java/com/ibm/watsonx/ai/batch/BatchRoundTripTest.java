@@ -14,8 +14,70 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.core.Json;
+import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 
 public class BatchRoundTripTest {
+
+    private static final String BATCH_JSON = """
+        {
+            "id": "batch-id",
+            "object": "batch",
+            "endpoint": "/v1/chat/completions",
+            "input_file_id": "input-id",
+            "completion_window": "24h",
+            "status": "completed",
+            "output_file_id": "output-id",
+            "error_file_id": "error-id",
+            "created_at": 1735689600000,
+            "in_progress_at": 1735689601000,
+            "finalizing_at": 1735689602000,
+            "completed_at": 1735689603000,
+            "request_counts": {"total": 2, "completed": 1, "failed": 1},
+            "errors": {"object": "list", "data": [{"code": "invalid_request", "message": "Missing model", "param": "model", "line": 2}]},
+            "metadata": {"job": "example"}
+        }
+        """;
+
+    @Test
+    void should_round_trip_batch_details() {
+        var batch = Json.fromJson(BATCH_JSON, BatchData.class);
+        assertEquals("completed", batch.status());
+        assertEquals(new BatchData.RequestCounts(2, 1, 1), batch.requestCounts());
+        assertEquals(2, batch.errors().data().get(0).line());
+
+        var json = Json.toJson(batch);
+        JSONAssert.assertEquals(BATCH_JSON, json, true);
+        assertEquals(batch, Json.fromJson(json, BatchData.class));
+    }
+
+    @Test
+    void should_round_trip_a_page_of_batches() {
+        var expected = """
+            {"object": "list", "data": [%s], "first_id": "batch-id", "last_id": "batch-id", "has_more": true}
+            """.formatted(BATCH_JSON);
+        var page = new BatchListResponse("list", List.of(Json.fromJson(BATCH_JSON, BatchData.class)), "batch-id", "batch-id", true);
+
+        var json = Json.toJson(page);
+        JSONAssert.assertEquals(expected, json, true);
+        assertEquals(page, Json.fromJson(json, BatchListResponse.class));
+    }
+
+    @Test
+    void should_round_trip_a_batch_result_with_a_typed_response_body() {
+        var result = new BatchResult<>("batch-result", "item-1", new BatchResult.Response<>(200, "request-id", "done"), 1735689603000L);
+        var json = Json.toJson(result);
+
+        JSONAssert.assertEquals("""
+            {
+                "id": "batch-result",
+                "custom_id": "item-1",
+                "response": {"status_code": 200, "request_id": "request-id", "body": "done"},
+                "processed_at": 1735689603000
+            }
+            """, json, true);
+        TypeToken<BatchResult<String>> resultType = TypeToken.parameterizedOf(BatchResult.class, String.class);
+        assertEquals(result, Json.fromJson(json, resultType));
+    }
 
     @Test
     void should_round_trip_batch_create_request_with_mapped_fields_only() throws Exception {

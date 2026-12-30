@@ -18,6 +18,32 @@ import com.ibm.watsonx.ai.gateway.image.ModelGatewayImageResponse.Usage;
 public class ModelGatewayImageRoundTripTest {
 
     @Test
+    void should_round_trip_the_gateway_image_generation_request() {
+        var expected = """
+            {
+                "model": "image-model",
+                "prompt": "A lighthouse at dusk",
+                "background": "opaque",
+                "moderation": "auto",
+                "n": 1,
+                "output_compression": 90,
+                "output_format": "png",
+                "partial_images": 0,
+                "quality": "high",
+                "response_format": "b64_json",
+                "size": "1024x1024",
+                "style": "natural",
+                "user": "user-id"
+            }
+            """;
+        var request = Json.fromJson(expected, ModelGatewayImageGenerationRequest.class);
+        assertEquals("A lighthouse at dusk", request.prompt());
+        var json = Json.toJson(request);
+        JSONAssert.assertEquals(expected, json, true);
+        assertEquals(request, Json.fromJson(json, ModelGatewayImageGenerationRequest.class));
+    }
+
+    @Test
     void should_serialize_and_deserialize_the_image_data() {
 
         var EXPECTED = """
