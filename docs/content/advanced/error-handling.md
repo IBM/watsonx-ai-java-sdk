@@ -39,9 +39,11 @@ Both chat exceptions live in `com.ibm.watsonx.ai.chat.exception`.
 | `statusCode()` | int | Status code reported by the HTTP response or a structured SSE error event (e.g. `400`, `429`, `500`) |
 | `getMessage()` | String | Original HTTP error body or SSE error payload, or a status message when the HTTP body is empty |
 | `details()` | Optional\<WatsonxError\> | Error body returned by the API, empty when there is none. `trace()` is the IBM trace ID (include it when reporting issues) and `errors()` lists each error with `code()` (e.g. `"token_quota_reached"`), `message()` and `moreInfo()` |
-| `getCause()` | Throwable | Error-body reading or parsing failure, otherwise `null` |
+| `getCause()` | Throwable | Failure while reading or parsing the error body when it is available to the SDK, otherwise `null` |
 
 If the API returns an error code that does not map to a specific subclass, the base `WatsonxException` is thrown.
+
+A transport failure, such as a connection closing before the response body arrives in full, can surface as an `IOException` before the SDK constructs a `WatsonxException`.
 
 ---
 
@@ -81,6 +83,8 @@ Because it extends `RuntimeException` directly and not `WatsonxException`, a `ca
 | `finishReason()` | FinishReason | Finish reason of the empty choice (e.g. `LENGTH`, `TIME_LIMIT`, `CANCELLED`, `ERROR`), or `INCOMPLETE` when the response has no choices |
 | `index()` | int | Zero-based index of the empty choice, or `EmptyChatResponseException.NO_CHOICE` (`-1`) when the response has no choices |
 | `response()` | ChatResponse | The original response - useful to inspect token usage or log the raw payload |
+
+`toAssistantMessage()` converts and validates only the choice at index 0, so an empty choice at a later position does not make it throw. `toAssistantMessages()` validates every choice and reports the index of the first empty one. Use it when every alternative must be usable.
 
 ---
 
@@ -145,6 +149,10 @@ try {
     }
 }
 ```
+
+### Handling an HTTP timeout
+
+When the HTTP timeout set with `timeout(Duration)` expires, the failure is not a `WatsonxException`. The cause chain contains a `java.net.http.HttpTimeoutException`, so a handler that catches only `WatsonxException` does not intercept it. `timeLimit` is a different limit, enforced by the service, and it ends a generation with `FinishReason.TIME_LIMIT`.
 
 ### Handling transient errors
 

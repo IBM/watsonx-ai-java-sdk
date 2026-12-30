@@ -316,6 +316,8 @@ public interface JsonProvider {
 
 Existing providers inherit the default implementation and do not need to implement the new method. Providers may override it to combine validation and formatting in a single parse, as the bundled Jackson implementations do. Custom `isValidObject()` and `prettyPrint()` overrides remain in use through the default implementation, including in subclasses of the bundled providers.
 
+`Json.isValidObjectOrEncodedObject(String)` and `Json.normalizeObject(String)` accept a JSON object or a JSON string that encodes one object, with a single encoding layer. `normalizeObject` returns the object text, decoded when needed, and throws `JsonException` for any other input. Both rely on the provider's `isValidObject()`, which must therefore reject content that follows the object.
+
 ### Jackson configuration & mix-in annotations
 
 Both bundled providers register the SDK mix-ins and use `snake_case` naming and `NON_NULL` inclusion. The Jackson 2 configuration is:

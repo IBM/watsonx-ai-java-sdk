@@ -110,7 +110,7 @@ ChatService chatService = ChatService.builder()
     .build();
 ```
 
-Built-in authenticators configure separate timeouts for HTTP attempts and do not add an overall acquisition deadline. See [Token lifecycle](../authentication#token-lifecycle).
+On Java 17 through 25, the default HTTP transport applies this timeout through receipt of the response headers. Reading the body or an event stream can continue after that interval. For an application deadline on asynchronous requests, schedule cancellation of the original future. Built-in authenticators have a separate deadline that covers the entire token acquisition. See [Token lifecycle](../authentication#token-lifecycle).
 
 ---
 
@@ -123,7 +123,7 @@ CompletableFuture<TokenizationResponse> future = tokenizationService.tokenizeAsy
 future.cancel(true);
 ```
 
-Cancellation also applies while waiting for authentication, response headers, or retry backoff. If authentication is still in progress, the service request is not sent after authentication completes. Shared token acquisition is allowed to finish for other requests.
+The SDK signals cancellation before it runs completion callbacks on the returned future. If a request is waiting for a built-in authenticator, the SDK releases that request's token wait and lets the shared acquisition finish for other callers. Cancelled requests skip later sends after authentication or retry backoff.
 
 Cancel the future returned directly by the SDK. Cancelling a dependent stage created with `thenApply(...)` or `thenCompose(...)` does not automatically cancel the original request. After successful cancellation, the SDK future is in the cancelled state and `get()` or `join()` throws `CancellationException`.
 
@@ -175,7 +175,7 @@ ChatService chatService = ChatService.builder()
     .build();
 ```
 
-Custom loggers receive diagnostic snapshots with the same masking as the default log lines. `entry.request()` preserves the method and request options, sanitizes headers and the URI, and has no body publisher. Read its processed body through `entry.body()`. `HttpResponseLog` exposes `requestId()`, `statusCode()`, sanitized `headers()` and `uri()`, and a processed `body()`.
+Custom loggers receive diagnostic snapshots with the same masking as the default log lines. `entry.request()` preserves the method and request options, sanitizes headers and the URI, and has no body publisher. Read its processed body through `entry.body()`. `HttpResponseLog` exposes `requestId()`, `statusCode()`, sanitized `headers()` and `uri()`, and a processed `body()`. For a streamed response, each SSE event produces one entry whose `body()` is `data: ` followed by the data fields of the event. Other SSE fields are omitted.
 
 `entry.error()` is a diagnostic exception with a sanitized message. It retains stack frames as code locations, but does not retain the original exception type, cause, suppressed exceptions, or subtype-specific accessors. The exception delivered to the application is unchanged. Use the call's exception handling for transport and API error classification.
 
