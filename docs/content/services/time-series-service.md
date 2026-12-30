@@ -203,7 +203,7 @@ If `freq` is not specified, the service attempts to infer it from the timestamp 
 | Method | Description |
 |--------|-------------|
 | `ForecastData.create()` | Creates a new empty instance |
-| `ForecastData.from(map)` | Wraps an existing `Map<String, List<Object>>` |
+| `ForecastData.from(map)` | Copies the map and the lists that hold each column's values |
 | `.add(key, value)` | Appends a single value to a column |
 | `.add(key, value, times)` | Appends the same value `n` times (useful for repeated ID values) |
 | `.addAll(key, values...)` | Appends multiple values to a column |

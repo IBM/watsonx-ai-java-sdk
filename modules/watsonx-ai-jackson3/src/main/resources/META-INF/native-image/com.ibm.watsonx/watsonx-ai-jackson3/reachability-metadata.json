@@ -3674,6 +3674,9 @@
       "type": "com.ibm.watsonx.ai.timeseries.ForecastData"
     },
     {
+      "type": "com.ibm.watsonx.ai.timeseries.ForecastData$Snapshot"
+    },
+    {
       "type": "com.ibm.watsonx.ai.timeseries.ForecastRequest",
       "methods": [
         {
@@ -10885,7 +10888,7 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.timeseries.ForecastData"
+            "java.util.LinkedHashMap"
           ]
         }
       ]

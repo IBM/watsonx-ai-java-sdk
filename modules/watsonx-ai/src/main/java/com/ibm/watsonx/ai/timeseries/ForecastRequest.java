@@ -4,7 +4,6 @@
  */
 package com.ibm.watsonx.ai.timeseries;
 
-import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import java.util.List;
 import java.util.Map;
 
@@ -31,8 +30,8 @@ public record ForecastRequest(
     Parameters parameters) {
 
     public ForecastRequest {
-        data = copyMap(data);
-        futureData = copyMap(futureData);
+        data = ForecastData.snapshotColumns(data);
+        futureData = ForecastData.snapshotColumns(futureData);
     }
 
     /**

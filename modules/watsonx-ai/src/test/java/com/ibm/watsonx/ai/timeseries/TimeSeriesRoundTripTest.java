@@ -7,6 +7,7 @@ package com.ibm.watsonx.ai.timeseries;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
@@ -324,6 +325,27 @@ public class TimeSeriesRoundTripTest {
         assertEquals(Arrays.asList(4, null), request.futureData().get("target"));
         assertFalse(request.data().containsKey("other"));
         assertFalse(request.futureData().containsKey("other"));
+    }
+
+    @Test
+    void should_reuse_captured_forecast_columns_when_building_the_payload() {
+        var historical = ForecastData.create().add("target", 1);
+        var future = ForecastData.create().add("covariate", 4);
+        var parameters = TimeSeriesParameters.builder().futureData(future).build();
+        var request = TimeSeriesRequest.builder()
+            .inputSchema(InputSchema.builder().timestampColumn("date").build())
+            .data(historical)
+            .parameters(parameters)
+            .build();
+        var columns = request.data().asMap();
+        var futureColumns = parameters.futureData().asMap();
+
+        var payload = new ForecastRequest(null, null, null, columns, request.inputSchema(), futureColumns, null);
+
+        assertSame(columns, payload.data());
+        assertSame(futureColumns, payload.futureData());
+        assertThrows(UnsupportedOperationException.class, () -> columns.get("target").add(9));
+        assertThrows(UnsupportedOperationException.class, () -> futureColumns.put("other", List.of(9)));
     }
 
     @Test
