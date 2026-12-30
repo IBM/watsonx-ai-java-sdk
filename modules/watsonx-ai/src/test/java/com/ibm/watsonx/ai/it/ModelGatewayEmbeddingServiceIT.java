@@ -18,13 +18,13 @@ import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingParameters.Enco
 import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingRequest;
 import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingService;
 
-@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "WATSONX_URL", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY_GATEWAY", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_GATEWAY_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_GATEWAY_EMBEDDING_MODEL", matches = ".+")
 public class ModelGatewayEmbeddingServiceIT {
 
-    static final String API_KEY = System.getenv("WATSONX_API_KEY");
-    static final String URL = System.getenv("WATSONX_URL");
+    static final String API_KEY = System.getenv("WATSONX_API_KEY_GATEWAY");
+    static final String URL = System.getenv("WATSONX_GATEWAY_URL");
     static final String EMBEDDING_MODEL = System.getenv("WATSONX_GATEWAY_EMBEDDING_MODEL");
 
     static final Authenticator authentication = IBMCloudAuthenticator.builder()
