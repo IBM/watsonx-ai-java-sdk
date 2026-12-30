@@ -153,7 +153,7 @@ public class DeploymentService extends WatsonxService
         logIgnoredParameters(parameters.modelId(), parameters.projectId(), parameters.spaceId());
 
         var textGenRequest =
-            new TextRequest(null, null, null, input, parameters.toSanitized(), null);
+            new TextRequest(null, null, null, input, parameters.toSanitized(), textGenerationRequest.moderation());
 
         return client.generateStreaming(parameters.transactionId(), deploymentId, timeout, textGenRequest, handler);
     }

@@ -90,6 +90,7 @@ import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.deployment.DeploymentChatRequest;
 import com.ibm.watsonx.ai.deployment.DeploymentService;
 import com.ibm.watsonx.ai.deployment.FindByIdRequest;
+import com.ibm.watsonx.ai.textgeneration.Moderation;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationHandler;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationRequest;
@@ -236,6 +237,36 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
                 mockHttpRequest.getValue().uri()
             );
         });
+    }
+
+    @Test
+    void should_send_moderation_in_streaming_text_generation_request() throws Exception {
+        var expectedBody = """
+            {
+              "input": "Hello",
+              "parameters": {},
+              "moderations": {
+                "pii": {
+                  "input": {"enabled": true},
+                  "output": {"enabled": false},
+                  "mask": {"remove_entity_value": true}
+                }
+              }
+            }
+            """;
+        wireMock.stubFor(post("/ml/v1/deployments/deployment/text/generation_stream?version=%s".formatted(API_VERSION))
+            .withRequestBody(equalToJson(expectedBody))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "text/event-stream")
+                .withBody("data: {\"results\":[{\"generated_text\":\"Hi\"}]}\n\n")));
+
+        var service = DeploymentService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl()).authenticator(mockAuthenticator).build();
+        var request = TextGenerationRequest.builder()
+            .deploymentId("deployment")
+            .input("Hello")
+            .moderation(Moderation.builder().pii(true, false, true).build())
+            .build();
+
+        service.generateStreaming(request, mock(TextGenerationHandler.class)).get(5, TimeUnit.SECONDS);
     }
 
     @Test
