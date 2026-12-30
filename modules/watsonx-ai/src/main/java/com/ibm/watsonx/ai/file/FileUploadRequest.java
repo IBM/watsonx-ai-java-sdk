@@ -8,7 +8,7 @@ import java.io.InputStream;
 import com.ibm.watsonx.ai.WatsonxParameters;
 
 /**
- * Represents a request to upload a file using the watsonx.ai Files APIs.
+ * Represents a request to upload a file using the watsonx.ai Files APIs. Equality compares input streams by identity.
  * <p>
  * <b>Example usage:</b>
  *
@@ -126,6 +126,33 @@ public final class FileUploadRequest extends WatsonxParameters {
         public FileUploadRequest build() {
             return new FileUploadRequest(this);
         }
+    }
+
+    @Override
+    public int hashCode() {
+        final int prime = 31;
+        int result = super.hashCode();
+        result = prime * result + ((inputStream == null) ? 0 : System.identityHashCode(inputStream));
+        result = prime * result + ((fileName == null) ? 0 : fileName.hashCode());
+        result = prime * result + ((purpose == null) ? 0 : purpose.hashCode());
+        return result;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj)
+            return true;
+        if (!super.equals(obj))
+            return false;
+        FileUploadRequest other = (FileUploadRequest) obj;
+        if (inputStream != other.inputStream)
+            return false;
+        if (fileName == null) {
+            if (other.fileName != null)
+                return false;
+        } else if (!fileName.equals(other.fileName))
+            return false;
+        return purpose == other.purpose;
     }
 
     @Override
