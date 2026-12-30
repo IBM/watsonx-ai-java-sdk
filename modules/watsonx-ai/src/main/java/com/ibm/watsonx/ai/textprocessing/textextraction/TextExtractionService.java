@@ -18,7 +18,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.CloudRegion;
@@ -35,6 +34,7 @@ import com.ibm.watsonx.ai.textprocessing.ReadFileRequest;
 import com.ibm.watsonx.ai.textprocessing.Status;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageFactory;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageOperations;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.LoadingCache;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionRestClient.DeleteExtractionRequest;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionRestClient.FetchExtractionDetailsRequest;
@@ -72,7 +72,7 @@ public class TextExtractionService extends ScopedService {
     private final DocumentReference documentReference;
     private final DocumentReference resultReference;
     private final TextExtractionRestClient client;
-    private final ConcurrentHashMap<String, StorageOperations> cosServiceCache = new ConcurrentHashMap<>();
+    private final LoadingCache<String, StorageOperations> cosServiceCache = new LoadingCache<>();
     private final ProjectService lazyProjectService;
     private final Authenticator authenticator;
     private final Authenticator cosAuthenticator;
@@ -265,7 +265,7 @@ public class TextExtractionService extends ScopedService {
      * @return The text extracted.
      */
     public String extractAndFetch(String absolutePath, TextExtractionParameters parameters) throws TextExtractionException, FileNotFoundException {
-        return extractAndFetch(UUID.randomUUID().toString(), absolutePath, parameters, absolutePath);
+        return extractAndFetch(UUID.randomUUID().toString(), absolutePath, parameters);
     }
 
     /**
@@ -303,7 +303,7 @@ public class TextExtractionService extends ScopedService {
 
         upload(requestId, file, parameters, true);
 
-        return extractAndFetch(requestId, file.getName(), parameters, file.getName());
+        return extractAndFetch(requestId, file.getName(), parameters);
     }
 
     /**
@@ -337,7 +337,7 @@ public class TextExtractionService extends ScopedService {
         upload(requestId, is, fileName, parameters, true);
 
         try {
-            return extractAndFetch(requestId, fileName, parameters, fileName);
+            return extractAndFetch(requestId, fileName, parameters);
         } catch (FileNotFoundException e) {
             throw new TextExtractionException("output_file_not_found",
                 "The extracted output file could not be read from storage: " + e.getMessage(), e);
@@ -496,17 +496,15 @@ public class TextExtractionService extends ScopedService {
             throw new IllegalStateException(
                 "ContainerReference storage requires a projectId - spaceId alone is not supported for container uploads.");
 
-        var cached = cosServiceCache.get(effectiveProjectId);
-        if (cached != null)
-            return cached;
-
-        boolean wasInterrupted = Thread.interrupted();
-        try {
-            return cosServiceCache.computeIfAbsent(effectiveProjectId, this::resolveCosServiceForProject);
-        } finally {
-            if (wasInterrupted)
-                Thread.currentThread().interrupt();
-        }
+        return cosServiceCache.get(effectiveProjectId, projectId -> {
+            boolean wasInterrupted = Thread.interrupted();
+            try {
+                return resolveCosServiceForProject(projectId);
+            } finally {
+                if (wasInterrupted)
+                    Thread.currentThread().interrupt();
+            }
+        });
     }
 
     private String resolveEffectiveProjectId(TextExtractionParameters parameters) {
@@ -577,23 +575,18 @@ public class TextExtractionService extends ScopedService {
     }
 
     // Starts the text extraction and waits until the result is ready.
-    private String extractAndFetch(String requestId, String absolutePath, TextExtractionParameters parameters, String uploadedPath)
+    private String extractAndFetch(String requestId, String absolutePath, TextExtractionParameters parameters)
         throws TextExtractionException, FileNotFoundException {
         requireNonNull(requestId, "requestId cannot be null");
         requireNonNull(absolutePath, "absolutePath cannot be null");
 
         validateFetchOutputs(parameters);
 
+        var textExtractionResponse = startExtraction(requestId, absolutePath, parameters, true);
         try {
-            var textExtractionResponse = startExtraction(requestId, absolutePath, parameters, true);
             return getExtractedText(requestId, textExtractionResponse, parameters);
         } finally {
-            if (nonNull(parameters) && parameters.isRemoveUploadedFile()) {
-                DocumentReference effectiveDoc = parameters.documentReference() != null
-                    ? parameters.documentReference()
-                    : this.documentReference;
-                cleanUpUploadedFile(requestId, uploadedPath, effectiveDoc, resolveEffectiveProjectId(parameters));
-            }
+            cleanUpUploadedFile(requestId, absolutePath, parameters);
         }
     }
 
@@ -773,13 +766,13 @@ public class TextExtractionService extends ScopedService {
 
         } catch (InterruptedException e) {
             try {
-                cleanUpAfterAbortedExtraction(processId, projectId, spaceId, transactionId);
+                cleanUpAfterAbortedExtraction(processId, requestId, path, parameters);
             } finally {
                 Thread.currentThread().interrupt();
             }
             throw new TextExtractionException("interrupted", e.getMessage(), e);
         } catch (TextExtractionException | RuntimeException e) {
-            cleanUpAfterAbortedExtraction(processId, projectId, spaceId, transactionId);
+            cleanUpAfterAbortedExtraction(processId, requestId, path, parameters);
             throw e;
         }
     }
@@ -790,30 +783,36 @@ public class TextExtractionService extends ScopedService {
                 .formatted(path, timeout.toMillis()));
     }
 
-    // Cancels the extraction job on timeout, interrupt, or fetch error. Logs but never throws.
-    private void cleanUpAfterAbortedExtraction(String processId, String projectId, String spaceId,
-        String transactionId) {
+    // Keeps the source document available until the server confirms cancellation.
+    private void cleanUpAfterAbortedExtraction(String processId, String requestId, String path, TextExtractionParameters parameters) {
+        if (isNull(processId))
+            return;
 
-        if (nonNull(processId)) {
-            boolean wasInterrupted = Thread.interrupted();
-            try {
-                deleteRequest(
-                    processId,
-                    TextExtractionDeleteParameters.builder()
-                        .projectId(projectId)
-                        .spaceId(spaceId)
-                        .transactionId(transactionId)
-                        .build());
-            } catch (Exception e) {
-                logger.warn("Failed to cancel extraction job {}: {}", processId, e.getMessage(), e);
-            } finally {
-                if (wasInterrupted)
-                    Thread.currentThread().interrupt();
-            }
+        var scope = resolveProjectSpace(parameters);
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            var deleted = deleteRequest(
+                processId,
+                TextExtractionDeleteParameters.builder()
+                    .projectId(scope.projectId())
+                    .spaceId(scope.spaceId())
+                    .transactionId(nonNull(parameters) ? parameters.transactionId() : null)
+                    .build());
+            if (deleted)
+                cleanUpUploadedFile(requestId, path, parameters);
+        } catch (Exception e) {
+            logger.warn("Failed to cancel extraction job {}: {}", processId, e.getMessage(), e);
+        } finally {
+            if (wasInterrupted)
+                Thread.currentThread().interrupt();
         }
     }
 
-    private void cleanUpUploadedFile(String requestId, String path, DocumentReference effectiveDoc, String effectiveProjectId) {
+    private void cleanUpUploadedFile(String requestId, String path, TextExtractionParameters parameters) {
+        if (isNull(parameters) || !parameters.isRemoveUploadedFile())
+            return;
+
+        var effectiveDoc = requireNonNullElse(parameters.documentReference(), this.documentReference);
         try {
             if (effectiveDoc instanceof CosReference cosRef)
                 client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), path))
@@ -822,7 +821,7 @@ public class TextExtractionService extends ScopedService {
                         return false;
                     });
             else if (effectiveDoc instanceof ContainerReference)
-                getOrResolveCosService(effectiveProjectId).deleteFileAsync(requestId, path);
+                getOrResolveCosService(resolveEffectiveProjectId(parameters)).deleteFileAsync(requestId, path);
         } catch (Exception e) {
             logger.warn("Failed to delete uploaded file {}: {}", path, e.getMessage(), e);
         }

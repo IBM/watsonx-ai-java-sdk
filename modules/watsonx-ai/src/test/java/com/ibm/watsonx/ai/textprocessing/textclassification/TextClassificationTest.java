@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,6 +53,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -1462,16 +1465,11 @@ public class TextClassificationTest extends AbstractWatsonxTest {
     }
 
     @Test
-    void should_delete_uploaded_file_when_post_classification_returns_error() throws Exception {
+    void should_retain_uploaded_file_when_the_creation_status_is_uncertain() throws Exception {
 
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
         var file = new File(ClassLoader.getSystemResource("test.pdf").toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted("my-bucket", "test.pdf"))
-            .withHeader("Authorization", equalTo("Bearer token"))
-            .willReturn(aResponse().withStatus(200)));
-
-        cosServer.stubFor(delete("/%s/%s".formatted("my-bucket", "test.pdf"))
             .withHeader("Authorization", equalTo("Bearer token"))
             .willReturn(aResponse().withStatus(200)));
 
@@ -1486,15 +1484,16 @@ public class TextClassificationTest extends AbstractWatsonxTest {
         var ex = assertThrows(WatsonxException.class, () -> classificationService.uploadClassifyAndFetch(file, parameters));
         assertEquals(500, ex.statusCode());
 
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))), 1);
         cosServer.verify(1, putRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))));
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))));
+        verify(mockAuthenticator, never()).tokenAsync();
     }
 
-    @Test
-    void should_cancel_job_and_delete_uploaded_file_when_polling_returns_error() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = { 204, 404, 409 })
+    void should_delete_uploaded_file_only_when_cancellation_is_confirmed(int cancellationStatus) throws Exception {
 
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+        if (cancellationStatus == 204)
+            when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
         var JOB = Files.readString(Path.of(ClassLoader.getSystemResource("classification_job.json").toURI()));
         var file = new File(ClassLoader.getSystemResource("test.pdf").toURI());
 
@@ -1516,7 +1515,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
 
         watsonxServer.stubFor(delete("/ml/v1/text/classifications/id?version=%s&project_id=%s".formatted(API_VERSION, "project-id"))
             .withHeader("Authorization", equalTo("Bearer token"))
-            .willReturn(aResponse().withStatus(204)));
+            .willReturn(aResponse().withStatus(cancellationStatus)));
 
         TextClassificationParameters parameters = TextClassificationParameters.builder()
             .removeUploadedFile(true)
@@ -1526,8 +1525,10 @@ public class TextClassificationTest extends AbstractWatsonxTest {
         assertEquals(500, ex.statusCode());
 
         watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/classifications/id")));
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))), 1);
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))));
+        if (cancellationStatus == 204)
+            waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))), 1);
+        else
+            verify(mockAuthenticator, never()).tokenAsync();
     }
 
     @Test
