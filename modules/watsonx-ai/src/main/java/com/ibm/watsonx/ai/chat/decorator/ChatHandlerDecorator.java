@@ -45,8 +45,7 @@ import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
  * This class is thread-safe and designed for concurrent use in streaming scenarios. Consecutive callbacks may run on different threads of the
  * callback executor, but never at the same time: each one is guaranteed to have returned before the next one starts, and to be visible to it.
  * <p>
- * Scheduling is lock-free and holds no monitor while running user code, so a callback that blocks never pins the virtual thread it runs on to its
- * carrier thread.
+ * Scheduling uses atomic operations and invokes user callbacks outside SDK monitors.
  *
  * @param <R> the concrete chat request type handled by the intercepted provider
  */

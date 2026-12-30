@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.Objects.requireNonNullElseGet;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.slf4j.event.Level;
@@ -44,7 +45,7 @@ public abstract class WatsonxRestClient {
         requestLogLevel = requireNonNullElse(builder.requestLogLevel, Level.INFO);
         responseLogger = builder.responseLogger;
         responseLogLevel = requireNonNullElse(builder.responseLogLevel, Level.INFO);
-        httpClient = requireNonNullElse(builder.httpClient, HttpClientProvider.httpClient(builder.verifySsl));
+        httpClient = requireNonNullElseGet(builder.httpClient, () -> HttpClientProvider.httpClient(builder.verifySsl));
     }
 
     /**

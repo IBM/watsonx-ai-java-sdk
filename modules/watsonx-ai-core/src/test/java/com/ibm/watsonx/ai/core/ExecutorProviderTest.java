@@ -6,10 +6,18 @@ package com.ibm.watsonx.ai.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +27,12 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
+import com.ibm.watsonx.ai.core.provider.HttpClientProvider;
+import com.ibm.watsonx.ai.core.spi.executor.CallbackExecutorProvider;
+import com.ibm.watsonx.ai.core.spi.executor.IOExecutorProvider;
 import uk.org.webcompere.systemstubs.environment.EnvironmentVariables;
 import uk.org.webcompere.systemstubs.jupiter.SystemStub;
 import uk.org.webcompere.systemstubs.jupiter.SystemStubsExtension;
@@ -42,6 +55,71 @@ public class ExecutorProviderTest {
         var instance = ExecutorProvider.cpuExecutor();
         assertEquals(instance, ExecutorProvider.cpuExecutor());
         assertInstanceOf(ForkJoinPool.class, instance);
+    }
+
+    @Test
+    void should_initialize_the_io_spi_without_holding_a_monitor_and_retry_a_failed_executor(@TempDir Path directory) throws Exception {
+        var services = Files.createDirectories(directory.resolve("META-INF/services"));
+        Files.writeString(services.resolve(IOExecutorProvider.class.getName()), RetryingIoProvider.class.getName());
+        Files.writeString(services.resolve(CallbackExecutorProvider.class.getName()), FixedCallbackProvider.class.getName());
+        var classpath = new URL[] {
+                directory.toUri().toURL(),
+                ExecutorProvider.class.getProtectionDomain().getCodeSource().getLocation(),
+                ExecutorProviderTest.class.getProtectionDomain().getCodeSource().getLocation(),
+                LoggerFactory.class.getProtectionDomain().getCodeSource().getLocation()
+        };
+        var thread = Thread.currentThread();
+        var previousLoader = thread.getContextClassLoader();
+        try (var isolated = new URLClassLoader(classpath, ClassLoader.getPlatformClassLoader())) {
+            thread.setContextClassLoader(isolated);
+            var createClient = isolated.loadClass(HttpClientProvider.class.getName()).getMethod("httpClient", boolean.class);
+            var failure = assertThrows(InvocationTargetException.class, () -> createClient.invoke(null, true));
+            assertEquals("Executor initialization failed", assertInstanceOf(IllegalStateException.class, failure.getCause()).getMessage());
+
+            thread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+            var client = createClient.invoke(null, true);
+            assertSame(client, createClient.invoke(null, true));
+            var callback = isolated.loadClass(ExecutorProvider.class.getName()).getMethod("callbackExecutor");
+            assertSame(ForkJoinPool.commonPool(), callback.invoke(null));
+        } finally {
+            thread.setContextClassLoader(previousLoader);
+        }
+    }
+
+    public static final class RetryingIoProvider implements IOExecutorProvider {
+        private boolean firstAttempt = true;
+
+        public RetryingIoProvider() {
+            checkInitializationContext();
+            if (ExecutorProvider.cpuExecutor() != ForkJoinPool.commonPool())
+                throw new AssertionError("The CPU executor must be available during I/O provider construction");
+        }
+
+        @Override
+        public Executor executor() {
+            checkInitializationContext();
+            if (firstAttempt) {
+                firstAttempt = false;
+                throw new IllegalStateException("Executor initialization failed");
+            }
+            return Runnable::run;
+        }
+
+        private static void checkInitializationContext() {
+            if (Thread.holdsLock(ExecutorProvider.class) || Thread.holdsLock(HttpClientProvider.class))
+                throw new AssertionError("SPI code must run outside SDK class monitors");
+
+            if (StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> frame.getClassName().equals(ExecutorProvider.class.getName())
+                && frame.getMethodName().equals("<clinit>"))))
+                throw new AssertionError("SPI code must run after ExecutorProvider class initialization");
+        }
+    }
+
+    public static final class FixedCallbackProvider implements CallbackExecutorProvider {
+        @Override
+        public Executor executor() {
+            return ForkJoinPool.commonPool();
+        }
     }
 
     @Test

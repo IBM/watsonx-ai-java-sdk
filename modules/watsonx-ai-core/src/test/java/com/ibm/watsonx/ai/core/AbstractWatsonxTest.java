@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.concurrent.locks.ReentrantLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -70,12 +71,20 @@ public abstract class AbstractWatsonxTest {
 
     protected void resetHttpClient() {
         try {
-            var secureClient = HttpClientProvider.class.getDeclaredField("secureClient");
-            secureClient.setAccessible(true);
-            secureClient.set(null, null);
-            var insecureClient = HttpClientProvider.class.getDeclaredField("insecureClient");
-            insecureClient.setAccessible(true);
-            insecureClient.set(null, null);
+            var lockField = HttpClientProvider.class.getDeclaredField("CLIENT_LOCK");
+            lockField.setAccessible(true);
+            var lock = (ReentrantLock) lockField.get(null);
+            lock.lock();
+            try {
+                var secureClient = HttpClientProvider.class.getDeclaredField("secureClient");
+                secureClient.setAccessible(true);
+                secureClient.set(null, null);
+                var insecureClient = HttpClientProvider.class.getDeclaredField("insecureClient");
+                insecureClient.setAccessible(true);
+                insecureClient.set(null, null);
+            } finally {
+                lock.unlock();
+            }
         } catch (Exception e) {
             fail(e);
         }

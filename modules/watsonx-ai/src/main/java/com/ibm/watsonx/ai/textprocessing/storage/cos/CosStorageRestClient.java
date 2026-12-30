@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.textprocessing.storage.cos;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.Objects.requireNonNullElseGet;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
@@ -44,7 +45,7 @@ public abstract class CosStorageRestClient {
         timeout = requireNonNull(builder.timeout, "timeout cannot be null");
         authenticator = requireNonNull(builder.authenticator, "authenticator cannot be null");
         cosAuthenticator = requireNonNullElse(builder.cosAuthenticator, this.authenticator);
-        httpClient = requireNonNullElse(builder.httpClient, HttpClientProvider.httpClient(builder.verifySsl));
+        httpClient = requireNonNullElseGet(builder.httpClient, () -> HttpClientProvider.httpClient(builder.verifySsl));
         logRequests = builder.logRequests;
         logResponses = builder.logResponses;
         requestLogger = builder.requestLogger;

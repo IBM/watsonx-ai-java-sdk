@@ -41,7 +41,7 @@ public abstract class BaseHttpClient {
     protected HttpRequest addRequestIdHeaderIfNotPresent(HttpRequest request) {
         return request.headers()
             .firstValue(REQUEST_ID_HEADER).map(h -> request)
-            .orElse(HttpRequest.newBuilder(request, (k, v) -> true)
+            .orElseGet(() -> HttpRequest.newBuilder(request, (k, v) -> true)
                 .header(REQUEST_ID_HEADER, UUID.randomUUID().toString())
                 .build());
     }
