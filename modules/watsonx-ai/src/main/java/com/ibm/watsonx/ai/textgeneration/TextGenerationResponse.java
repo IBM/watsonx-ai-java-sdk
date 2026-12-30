@@ -81,13 +81,137 @@ public record TextGenerationResponse(
     public record TopTokenInfo(String text, Double logprob) {}
 
     /**
-     * Results from the moderation systems.
-     *
-     * @param hap moderation result for HAP (hate, abuse, profanity)
-     * @param pii moderation result for personally identifiable information
-     * @param graniteGuardian moderation result from Granite Guardian
+     * Matches reported by the moderation detectors.
      */
-    public record ModerationResults(ModerationResult hap, ModerationResult pii, ModerationResult graniteGuardian) {}
+    public static final class ModerationResults {
+        private final List<ModerationResult> hapMatches;
+        private final List<ModerationResult> piiMatches;
+        private final List<ModerationResult> graniteGuardianMatches;
+
+        /**
+         * Creates moderation results with at most one match per detector.
+         *
+         * @param hap the HAP match, or {@code null}
+         * @param pii the personally identifiable information match, or {@code null}
+         * @param graniteGuardian the Granite Guardian match, or {@code null}
+         */
+        public ModerationResults(ModerationResult hap, ModerationResult pii, ModerationResult graniteGuardian) {
+            this(singletonOrNull(hap), singletonOrNull(pii), singletonOrNull(graniteGuardian));
+        }
+
+        private ModerationResults(List<ModerationResult> hapMatches, List<ModerationResult> piiMatches,
+            List<ModerationResult> graniteGuardianMatches) {
+            this.hapMatches = isNull(hapMatches) ? null : List.copyOf(hapMatches);
+            this.piiMatches = isNull(piiMatches) ? null : List.copyOf(piiMatches);
+            this.graniteGuardianMatches = isNull(graniteGuardianMatches) ? null : List.copyOf(graniteGuardianMatches);
+        }
+
+        /**
+         * Creates moderation results with the matches for each detector in their original order.
+         *
+         * @param hap HAP matches, or {@code null} when absent
+         * @param pii personally identifiable information matches, or {@code null} when absent
+         * @param graniteGuardian Granite Guardian matches, or {@code null} when absent
+         * @return the moderation results
+         */
+        public static ModerationResults ofMatches(List<ModerationResult> hap, List<ModerationResult> pii,
+            List<ModerationResult> graniteGuardian) {
+            return new ModerationResults(hap, pii, graniteGuardian);
+        }
+
+        /**
+         * @return the first HAP match, or {@code null} if there are none
+         */
+        public ModerationResult hap() {
+            return firstMatch(hapMatches);
+        }
+
+        /**
+         * @return the first personally identifiable information match, or {@code null} if there are none
+         */
+        public ModerationResult pii() {
+            return firstMatch(piiMatches);
+        }
+
+        /**
+         * @return the first Granite Guardian match, or {@code null} if there are none
+         */
+        public ModerationResult graniteGuardian() {
+            return firstMatch(graniteGuardianMatches);
+        }
+
+        /**
+         * @return the immutable list of HAP matches, or {@code null} when absent
+         */
+        public List<ModerationResult> hapMatches() {
+            return hapMatches;
+        }
+
+        /**
+         * @return the immutable list of personally identifiable information matches, or {@code null} when absent
+         */
+        public List<ModerationResult> piiMatches() {
+            return piiMatches;
+        }
+
+        /**
+         * @return the immutable list of Granite Guardian matches, or {@code null} when absent
+         */
+        public List<ModerationResult> graniteGuardianMatches() {
+            return graniteGuardianMatches;
+        }
+
+        private static List<ModerationResult> singletonOrNull(ModerationResult match) {
+            return isNull(match) ? null : List.of(match);
+        }
+
+        private static ModerationResult firstMatch(List<ModerationResult> matches) {
+            return isNull(matches) || matches.isEmpty() ? null : matches.get(0);
+        }
+
+        @Override
+        public int hashCode() {
+            final int prime = 31;
+            int result = 1;
+            result = prime * result + ((hapMatches == null) ? 0 : hapMatches.hashCode());
+            result = prime * result + ((piiMatches == null) ? 0 : piiMatches.hashCode());
+            result = prime * result + ((graniteGuardianMatches == null) ? 0 : graniteGuardianMatches.hashCode());
+            return result;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj)
+                return true;
+            if (obj == null)
+                return false;
+            if (getClass() != obj.getClass())
+                return false;
+            ModerationResults other = (ModerationResults) obj;
+            if (hapMatches == null) {
+                if (other.hapMatches != null)
+                    return false;
+            } else if (!hapMatches.equals(other.hapMatches))
+                return false;
+            if (piiMatches == null) {
+                if (other.piiMatches != null)
+                    return false;
+            } else if (!piiMatches.equals(other.piiMatches))
+                return false;
+            if (graniteGuardianMatches == null) {
+                if (other.graniteGuardianMatches != null)
+                    return false;
+            } else if (!graniteGuardianMatches.equals(other.graniteGuardianMatches))
+                return false;
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "ModerationResults [hapMatches=" + hapMatches + ", piiMatches=" + piiMatches + ", graniteGuardianMatches=" + graniteGuardianMatches
+                + "]";
+        }
+    }
 
     /**
      * A single moderation match result.

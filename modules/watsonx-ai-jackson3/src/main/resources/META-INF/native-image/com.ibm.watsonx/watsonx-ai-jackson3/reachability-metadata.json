@@ -47,6 +47,30 @@
       ]
     },
     {
+      "type": "com.fasterxml.jackson.annotation.JsonFormat"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonFormat$Feature",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonFormat$Feature[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonFormat$Shape",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.fasterxml.jackson.annotation.JsonIgnore"
     },
     {
@@ -4287,6 +4311,9 @@
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$TextDetectionGeneratedDetectorsMixin"
     },
     {
+      "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$TextGenerationModerationResultsMixin"
+    },
+    {
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$TextGenerationParametersBuilderMixin"
     },
     {
@@ -4929,26 +4956,29 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$ModerationResult[]"
+    },
+    {
       "type": "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$ModerationResults",
       "methods": [
         {
           "name": "<init>",
           "parameterTypes": [
-            "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$ModerationResult",
-            "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$ModerationResult",
-            "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$ModerationResult"
+            "java.util.List",
+            "java.util.List",
+            "java.util.List"
           ]
         },
         {
-          "name": "graniteGuardian",
+          "name": "graniteGuardianMatches",
           "parameterTypes": []
         },
         {
-          "name": "hap",
+          "name": "hapMatches",
           "parameterTypes": []
         },
         {
-          "name": "pii",
+          "name": "piiMatches",
           "parameterTypes": []
         }
       ]
@@ -8910,6 +8940,21 @@
       "type": {
         "proxy": [
           "com.fasterxml.jackson.annotation.JsonCreator"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "com.fasterxml.jackson.annotation.JsonFormat"
         ]
       },
       "methods": [
