@@ -102,7 +102,7 @@ final class DefaultRestClient extends ModelGatewayChatRestClient {
                     context.toolInterceptor())
             );
 
-        var subscriber = chatSubscriber.asFlowSubscriber(response, !handler.failOnFirstError());
+        var subscriber = chatSubscriber.asFlowSubscriber(response, !handler.failOnFirstError(), true);
         var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> logResponses
             ? BodySubscribers.fromLineSubscriber(
                 new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel))

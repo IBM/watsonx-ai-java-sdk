@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.SseEventProcessor;
+import com.ibm.watsonx.ai.chat.SseEventProcessor.ProcessResult;
 import com.ibm.watsonx.ai.chat.decorator.ChatHandlerDecorator;
 import com.ibm.watsonx.ai.chat.exception.ModerationException;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
@@ -26,7 +27,7 @@ import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
  */
 public class DefaultChatSubscriber extends ChatSubscriber {
 
-    /** Arbitrates completion between EOF and transport failures. */
+    /** Arbitrates completion between the end marker, EOF and transport failures. */
     private final AtomicBoolean terminalSignalReceived = new AtomicBoolean();
 
     private final CompletableFuture<Void> transportStopRequested = new CompletableFuture<>();
@@ -122,6 +123,17 @@ public class DefaultChatSubscriber extends ChatSubscriber {
     public Flow.Subscriber<String> asFlowSubscriber(
         CompletableFuture<ChatResponse> response,
         boolean continueOnError) {
+        return asFlowSubscriber(response, continueOnError, false);
+    }
+
+    /**
+     * Creates a subscriber for an SSE endpoint that can end the stream using a {@code data: [DONE]} marker.
+     */
+    public Flow.Subscriber<String> asFlowSubscriber(
+        CompletableFuture<ChatResponse> response,
+        boolean continueOnError,
+        boolean stopAtEndMarker) {
+
         return new Flow.Subscriber<String>() {
             private Flow.Subscription subscription;
 
@@ -144,7 +156,11 @@ public class DefaultChatSubscriber extends ChatSubscriber {
                     return;
 
                 try {
-                    DefaultChatSubscriber.this.onNext(partialMessage);
+                    var result = processor.processChunk(partialMessage);
+                    if (stopAtEndMarker && result.endMarker())
+                        finishStream(result, true);
+                    else if (!terminalSignalReceived.get())
+                        dispatch(result);
                 } catch (RuntimeException e) {
                     if (continueOnError) {
                         // Non-terminal error: report it and keep streaming (multiple errors may be reported).
@@ -167,10 +183,18 @@ public class DefaultChatSubscriber extends ChatSubscriber {
 
             @Override
             public void onComplete() {
+                finishStream(ProcessResult.empty(), false);
+            }
+
+            private void finishStream(ProcessResult result, boolean stopBeforeEof) {
                 if (!beginTermination())
                     return;
 
+                if (stopBeforeEof)
+                    stopTransport();
+
                 try {
+                    dispatch(result);
                     DefaultChatSubscriber.this.onComplete().whenComplete((chatResponse, error) -> {
                         if (nonNull(error))
                             reportAndFail(response, error);

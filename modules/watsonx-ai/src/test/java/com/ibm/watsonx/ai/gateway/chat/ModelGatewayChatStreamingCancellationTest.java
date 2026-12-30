@@ -8,21 +8,25 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,8 +34,11 @@ import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.model.ChatMessage;
+import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
+import com.ibm.watsonx.ai.chat.model.FinishReason;
 import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.UserMessage;
+import com.sun.net.httpserver.HttpServer;
 
 @ExtendWith(MockitoExtension.class)
 @Isolated("Asserts the absence of callbacks within timing windows; must run without concurrent CPU contention.")
@@ -109,6 +116,90 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
         var future = service().chatStreaming(List.<ChatMessage>of(UserMessage.text("Tell me a long story")), recorder);
         recorder.future.complete(future);
         return future;
+    }
+
+    @Test
+    void should_complete_at_the_end_marker_before_the_http_body_closes() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var closeBody = new CountDownLatch(1);
+        var bodyClosed = new CountDownLatch(1);
+        server.createContext("/ml/gateway/v1/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, 0);
+                var body = exchange.getResponseBody();
+                body.write(
+                    """
+                        data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Ready"}}]}
+
+                        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"time","arguments":"{}"}}]}}]}
+
+                        data: [DONE]
+                        """
+                        .getBytes(StandardCharsets.UTF_8));
+                body.write(
+                    """
+
+                        data: {"choices":[{"index":0,"delta":{"content":"unexpected"}}]}
+
+                        event: error
+                        data: unexpected error
+
+                        """
+                        .getBytes(StandardCharsets.UTF_8));
+                body.flush();
+                closeBody.await();
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            } finally {
+                bodyClosed.countDown();
+            }
+        });
+        server.start();
+
+        try {
+            when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("my-token"));
+            var service = ModelGatewayChatService.builder()
+                .authenticator(mockAuthenticator)
+                .modelId("gpt-4o")
+                .baseUrl("http://127.0.0.1:%d".formatted(server.getAddress().getPort()))
+                .build();
+
+            var callbacks = new CopyOnWriteArrayList<String>();
+            var future = service.chatStreaming("What time is it?", new ChatHandler() {
+                @Override
+                public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
+                    callbacks.add(partialResponse);
+                }
+
+                @Override
+                public void onCompleteToolCall(CompletedToolCall toolCall) {
+                    callbacks.add(toolCall.toolCall().function().name());
+                }
+
+                @Override
+                public void onCompleteResponse(ChatResponse completeResponse) {
+                    callbacks.add("complete");
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    callbacks.add("error");
+                }
+            });
+
+            var response = future.get(5, TimeUnit.SECONDS);
+
+            assertEquals(1, bodyClosed.getCount());
+            assertFalse(future.isCancelled());
+            assertEquals("Ready", response.toAssistantMessage().content());
+            assertEquals(FinishReason.TOOL_CALLS, response.finishReason());
+            assertEquals(List.of("Ready", "time", "complete"), callbacks);
+        } finally {
+            closeBody.countDown();
+            server.stop(0);
+        }
     }
 
     @Test
