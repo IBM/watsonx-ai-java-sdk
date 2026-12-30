@@ -416,9 +416,9 @@ public class CreateSchemaService extends ScopedService {
         throws CreateSchemaException {
         requireNonNull(requestId, "requestId cannot be null");
 
+        // Keep the COS object if starting or polling the job did not yield a terminal result.
+        var createSchemaResponse = startCreateSchema(requestId, absolutePath, parameters, true);
         try {
-
-            var createSchemaResponse = startCreateSchema(requestId, absolutePath, parameters, true);
             return getCreateSchemaResult(createSchemaResponse);
 
         } finally {
