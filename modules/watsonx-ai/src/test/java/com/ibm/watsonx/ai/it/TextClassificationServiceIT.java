@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,7 +34,7 @@ import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationSe
 @EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_PROJECT_ID", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_URL", matches = ".+")
-public class TextClassificationServiceIT {
+public class TextClassificationServiceIT extends DocumentFixturesTest {
 
     static final String API_KEY = System.getenv("WATSONX_API_KEY");
     static final String COS_API_KEY = System.getenv("CLOUD_OBJECT_STORAGE_API_KEY");
@@ -67,7 +66,7 @@ public class TextClassificationServiceIT {
         @Test
         void should_upload_file_and_complete_classification_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -113,13 +112,13 @@ public class TextClassificationServiceIT {
             assertTrue(response.entity().results().documentClassified());
             assertEquals("Invoice", response.entity().results().documentType());
 
-            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, "invoice.pdf"));
+            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("invoice.pdf")));
         }
 
         @Test
         void should_upload_classify_and_fetch_file_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -147,14 +146,14 @@ public class TextClassificationServiceIT {
         @Test
         void should_start_classification_for_already_present_file() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
             assertTrue(classificationService.uploadFile(file));
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
                 .build();
 
-            var response = classificationService.startClassification("invoice.pdf", parameters);
+            var response = classificationService.startClassification(objectName("invoice.pdf"), parameters);
             assertNotNull(response.metadata().id());
             assertNotNull(response.entity().results().status());
 
@@ -167,14 +166,14 @@ public class TextClassificationServiceIT {
 
             assertEquals("completed", status);
             assertTrue(response.entity().results().documentClassified());
-            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, "invoice.pdf"));
+            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("invoice.pdf")));
         }
 
         @Test
         void should_upload_inputstream_and_start_classification_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -192,14 +191,14 @@ public class TextClassificationServiceIT {
             }
 
             assertEquals("completed", status);
-            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, "invoice.pdf"));
+            assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("invoice.pdf")));
         }
 
         @Test
         void should_upload_file_via_inputstream_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
             assertTrue(classificationService.uploadFile(inputstream, filename));
             assertTrue(classificationService.deleteFile(DOCUMENT_REFERENCE_BUCKET, filename));
         }
@@ -207,7 +206,7 @@ public class TextClassificationServiceIT {
         @Test
         void should_delete_classification_request() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -230,8 +229,8 @@ public class TextClassificationServiceIT {
         @Test
         void should_upload_classify_and_fetch_file_from_inputstream_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -245,7 +244,7 @@ public class TextClassificationServiceIT {
                 .removeUploadedFile(true)
                 .build();
 
-            inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
             result = classificationService.uploadClassifyAndFetch(inputstream, filename, parameters);
             assertEquals("Invoice", result.documentType());
             // Wait for async deletion
@@ -255,8 +254,8 @@ public class TextClassificationServiceIT {
         @Test
         void should_classify_documents_according_to_semantic_config() throws Exception {
 
-            var invoice = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
-            var unclassified = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var invoice = documentFile("invoice.pdf");
+            var unclassified = documentFile("test.pdf");
 
             var fields = KvpFields.builder()
                 .add("invoice_date", KvpField.of("The date when the invoice was issued.", "2024-07-10"))
@@ -306,7 +305,7 @@ public class TextClassificationServiceIT {
         @Test
         void should_upload_file_and_complete_classification_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -334,13 +333,13 @@ public class TextClassificationServiceIT {
             assertNotNull(response.entity().results().runningAt());
             assertNotNull(response.metadata().modifiedAt());
 
-            assertTrue(classificationService.deleteFile(null, "invoice.pdf"));
+            assertTrue(classificationService.deleteFile(null, objectName("invoice.pdf")));
         }
 
         @Test
         void should_upload_classify_and_fetch_file_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -362,8 +361,8 @@ public class TextClassificationServiceIT {
         @Test
         void should_upload_inputstream_and_start_classification_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -381,14 +380,14 @@ public class TextClassificationServiceIT {
             }
 
             assertEquals("completed", status);
-            assertTrue(classificationService.deleteFile(null, "invoice.pdf"));
+            assertTrue(classificationService.deleteFile(null, objectName("invoice.pdf")));
         }
 
         @Test
         void should_upload_file_via_inputstream_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
             assertTrue(classificationService.uploadFile(inputstream, filename));
             assertTrue(classificationService.deleteFile(null, filename));
         }
@@ -396,7 +395,7 @@ public class TextClassificationServiceIT {
         @Test
         void should_delete_classification_request() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             var response = classificationService.uploadAndStartClassification(file);
             assertTrue(
@@ -415,8 +414,8 @@ public class TextClassificationServiceIT {
         @Test
         void should_upload_classify_and_fetch_file_from_inputstream_successfully() throws Exception {
 
-            var filename = "invoice.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("invoice.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
 
             var parameters = TextClassificationParameters.builder()
                 .languages(Language.ENGLISH)
@@ -434,7 +433,7 @@ public class TextClassificationServiceIT {
         @Test
         void should_classify_already_present_file_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+            var file = documentFile("invoice.pdf");
 
             assertTrue(classificationService.uploadFile(file));
 
@@ -443,7 +442,7 @@ public class TextClassificationServiceIT {
                 .removeUploadedFile(true)
                 .build();
 
-            var result = classificationService.classifyAndFetch("invoice.pdf", parameters);
+            var result = classificationService.classifyAndFetch(objectName("invoice.pdf"), parameters);
             assertTrue(result.documentClassified());
             assertEquals("Invoice", result.documentType());
 
@@ -454,8 +453,8 @@ public class TextClassificationServiceIT {
         @Test
         void should_classify_documents_according_to_semantic_config() throws Exception {
 
-            var invoice = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
-            var unclassified = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var invoice = documentFile("invoice.pdf");
+            var unclassified = documentFile("test.pdf");
 
             var fields = KvpFields.builder()
                 .add("invoice_date", KvpField.of("The date when the invoice was issued.", "2024-07-10"))

@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -37,7 +36,7 @@ import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionService;
 @EnabledIfEnvironmentVariable(named = "WATSONX_DOCUMENT_REFERENCE_BUCKET", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "CLOUD_OBJECT_STORAGE_URL", matches = ".+")
 @ResourceLock("watsonx-cos-document-bucket")
-public class CreateSchemaServiceIT {
+public class CreateSchemaServiceIT extends DocumentFixturesTest {
 
     static final String API_KEY = System.getenv("WATSONX_API_KEY");
     static final String COS_API_KEY = System.getenv("CLOUD_OBJECT_STORAGE_API_KEY");
@@ -83,7 +82,7 @@ public class CreateSchemaServiceIT {
             .logResponses(true)
             .build();
 
-        var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+        var file = documentFile("invoice.pdf");
 
         CreateSchemaResult result = createSchemaService.uploadCreateSchemaAndFetch(
             file,
@@ -108,14 +107,15 @@ public class CreateSchemaServiceIT {
                     .build()
             ).build();
 
-        var extraction = textExtractionService.uploadExtractAndFetch(file, textExtractionParameters);
+        var extraction = textExtractionService.uploadExtractAndFetch(
+            ClassLoader.getSystemResourceAsStream("invoice.pdf"), objectName("extraction-invoice.pdf"), textExtractionParameters);
         assertTrue(extraction.contains("CPB SOFTWARE (GERMANY) GMBH"), extraction);
     }
 
     @Test
     void should_upload_file_and_complete_creation_schema_successfully() throws Exception {
 
-        var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+        var file = documentFile("invoice.pdf");
 
         var parameters = CreateSchemaParameters.builder()
             .languages(Language.ENGLISH)
@@ -153,14 +153,14 @@ public class CreateSchemaServiceIT {
         assertNotNull(response.status());
         assertNotNull(response.totalPages());
 
-        assertTrue(createSchemaService.deleteFile(DOCUMENT_REFERENCE_BUCKET, "invoice.pdf"));
+        assertTrue(createSchemaService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("invoice.pdf")));
     }
 
     @Test
     void should_upload_file_and_fetch_create_schema_from_inputstream() throws Exception {
 
-        var filename = "invoice.pdf";
-        var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+        var filename = objectName("invoice.pdf");
+        var inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
 
         var result = createSchemaService.uploadCreateSchemaAndFetch(inputstream, filename,
             CreateSchemaParameters.builder()
@@ -177,7 +177,7 @@ public class CreateSchemaServiceIT {
             .mode(Mode.HIGH_QUALITY)
             .build();
 
-        inputstream = ClassLoader.getSystemResourceAsStream(filename);
+        inputstream = ClassLoader.getSystemResourceAsStream("invoice.pdf");
         result = createSchemaService.uploadCreateSchemaAndFetch(inputstream, filename, parameters);
         assertEquals("Invoice", result.schema().documentType());
 
@@ -188,7 +188,7 @@ public class CreateSchemaServiceIT {
     @Test
     void should_delete_create_schema_request() throws Exception {
 
-        var file = Path.of(ClassLoader.getSystemResource("invoice.pdf").toURI()).toFile();
+        var file = documentFile("invoice.pdf");
 
         var parameters = CreateSchemaParameters.builder()
             .languages(Language.ENGLISH)
