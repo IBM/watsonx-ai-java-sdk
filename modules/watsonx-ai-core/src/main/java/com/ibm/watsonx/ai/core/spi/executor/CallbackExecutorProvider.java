@@ -4,13 +4,12 @@
  */
 package com.ibm.watsonx.ai.core.spi.executor;
 
-import java.net.http.HttpClient;
 import java.util.ServiceLoader;
 import java.util.concurrent.Executor;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 
 /**
- * Service Provider Interface (SPI) for providing a custom {@link Executor} for {@link HttpClient} callback tasks.
+ * Service Provider Interface (SPI) for providing a custom {@link Executor} for chat callbacks and custom HTTP logging.
  *
  * <b>Default Behavior</b>
  * <p>

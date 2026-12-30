@@ -52,7 +52,7 @@ import com.ibm.watsonx.ai.core.spi.executor.CallbackExecutorProvider;
  * <p>
  * All callbacks are executed on the callback executor:
  * <ul>
- * <li><b>Java 21+:</b> Virtual threads are used by default, allowing blocking operations without performance impact.</li>
+ * <li><b>Java 21+:</b> Virtual threads are used by default. Blocking inside an application monitor can pin a carrier on Java 21 through 23.</li>
  * <li><b>Java 17-20:</b> A cached thread pool is used by default. Blocking operations are allowed but may consume threads from the pool.</li>
  * </ul>
  * <p>

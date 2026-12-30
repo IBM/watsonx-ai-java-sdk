@@ -5,9 +5,11 @@
 package com.ibm.watsonx.ai.core.provider;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import java.net.http.HttpClient;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
@@ -17,6 +19,7 @@ import javax.net.ssl.X509TrustManager;
  */
 public final class HttpClientProvider {
 
+    private static final ReentrantLock CLIENT_LOCK = new ReentrantLock();
     private static volatile HttpClient secureClient;
     private static volatile HttpClient insecureClient;
 
@@ -29,36 +32,30 @@ public final class HttpClientProvider {
      * @return HttpClient instance
      */
     public static HttpClient httpClient(boolean verifySsl) {
-        return verifySsl ? secureClient() : insecureClient();
-    }
+        var client = verifySsl ? secureClient : insecureClient;
+        if (nonNull(client))
+            return client;
 
-    /**
-     * Returns the singleton secure {@link HttpClient} instance that validates SSL/TLS certificates.
-     *
-     * @return the singleton secure {@link HttpClient} instance
-     */
-    private static synchronized HttpClient secureClient() {
-        if (isNull(secureClient)) {
-            secureClient = HttpClient.newBuilder()
-                .executor(ExecutorProvider.ioExecutor())
-                .build();
-        }
-        return secureClient;
-    }
+        // An executor SPI may run custom initialization. Resolve it before acquiring the client lock.
+        var executor = ExecutorProvider.ioExecutor();
+        CLIENT_LOCK.lock();
+        try {
+            client = verifySsl ? secureClient : insecureClient;
+            if (isNull(client)) {
+                var builder = HttpClient.newBuilder().executor(executor);
+                if (!verifySsl)
+                    builder.sslContext(createInsecureSslContext());
 
-    /**
-     * Returns the singleton insecure {@link HttpClient} instance that accepts all SSL/TLS certificates.
-     *
-     * @return the singleton insecure {@link HttpClient} instance
-     */
-    private static synchronized HttpClient insecureClient() {
-        if (isNull(insecureClient)) {
-            insecureClient = HttpClient.newBuilder()
-                .executor(ExecutorProvider.ioExecutor())
-                .sslContext(createInsecureSslContext())
-                .build();
+                client = builder.build();
+                if (verifySsl)
+                    secureClient = client;
+                else
+                    insecureClient = client;
+            }
+            return client;
+        } finally {
+            CLIENT_LOCK.unlock();
         }
-        return insecureClient;
     }
 
     /**

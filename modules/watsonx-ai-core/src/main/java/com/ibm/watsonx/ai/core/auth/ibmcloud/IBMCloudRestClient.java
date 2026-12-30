@@ -5,7 +5,7 @@
 package com.ibm.watsonx.ai.core.auth.ibmcloud;
 
 import static java.util.Objects.requireNonNull;
-import static java.util.Objects.requireNonNullElse;
+import static java.util.Objects.requireNonNullElseGet;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -39,7 +39,7 @@ public abstract class IBMCloudRestClient {
     protected IBMCloudRestClient(Builder<?, ?> builder) {
         baseUrl = requireNonNull(builder.baseUrl, "The baseUrl is mandatory");
         timeout = builder.timeout;
-        httpClient = requireNonNullElse(builder.httpClient, HttpClientProvider.httpClient(builder.verifySsl));
+        httpClient = requireNonNullElseGet(builder.httpClient, () -> HttpClientProvider.httpClient(builder.verifySsl));
     }
 
     /**

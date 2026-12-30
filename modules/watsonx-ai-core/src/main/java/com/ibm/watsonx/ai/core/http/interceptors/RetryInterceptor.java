@@ -119,7 +119,7 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
             .firstValue(REQUEST_ID_HEADER)
             .orElseThrow(); // This should never happen. The SyncHttpClient and AsyncHttpClient add this header if it is not present.
 
-        Duration timeout = Duration.from(retryInterval);
+        Duration timeout = retryInterval;
 
         int attempt = 0;
         while (true) {
