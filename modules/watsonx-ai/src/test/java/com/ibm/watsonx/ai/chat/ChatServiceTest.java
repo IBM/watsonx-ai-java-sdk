@@ -46,6 +46,7 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.CloudRegion;
 import com.ibm.watsonx.ai.chat.exception.EmptyChatResponseException;
+import com.ibm.watsonx.ai.chat.exception.ModerationException;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
 import com.ibm.watsonx.ai.chat.model.AudioContent;
 import com.ibm.watsonx.ai.chat.model.BaseChatParameters.ToolChoiceOption;
@@ -193,7 +194,7 @@ public class ChatServiceTest extends AbstractWatsonxTest {
             assertEquals(0, chatResponse.choices().get(0).index());
             assertEquals("assistant", chatResponse.choices().get(0).message().role());
             assertEquals("Hello!!!", chatResponse.choices().get(0).message().content());
-            assertEquals("tool_calls", chatResponse.choices().get(0).finishReason());
+            assertEquals("stop", chatResponse.choices().get(0).finishReason());
             assertEquals(1749288614, chatResponse.created());
             assertEquals("2025-06-07T09:30:15.122Z", chatResponse.createdAt());
             assertNotNull(chatResponse.usage());
@@ -2116,7 +2117,7 @@ public class ChatServiceTest extends AbstractWatsonxTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void should_report_tool_calls_and_handle_missing_choices_when_tools_are_required(boolean deployment) {
+    void should_preserve_finish_reasons_and_moderation_when_tools_are_required(boolean deployment) {
         when(mockAuthenticator.token()).thenReturn("token");
         when(mockHttpResponse.statusCode()).thenReturn(200);
         when(mockHttpResponse.body()).thenReturn("""
@@ -2125,9 +2126,20 @@ public class ChatServiceTest extends AbstractWatsonxTest {
               {"index":1,"finish_reason":"time_limit"},
               {"index":2,"finish_reason":"cancelled"},
               {"index":3,"finish_reason":"error"},
-              {"index":4,"finish_reason":"stop"}
+              {"index":4,"finish_reason":"stop","message":{"tool_calls":[
+                {"id":"a","type":"function","function":{"name":"get_time","arguments":"{}"}}
+              ]}},
+              {"index":5,"message":{"tool_calls":[
+                {"id":"b","type":"function","function":{"name":"get_time","arguments":"{}"}}
+              ]}},
+              {"index":6,"finish_reason":" ","message":{"tool_calls":[
+                {"id":"c","type":"function","function":{"name":"get_time","arguments":"{}"}}
+              ]}},
+              {"index":7,"message":{"tool_calls":[]}}
             ]}
-            """, "{}");
+            """, "{}", """
+            {"choices":[{"index":0}],"moderations":{"pii":[{"score":0.95,"input":true,"entity":"EmailAddress"}]}}
+            """);
         var messages = List.<ChatMessage>of(UserMessage.text("Hello"));
         var parameters = ChatParameters.builder().toolChoiceOption(ToolChoiceOption.REQUIRED).build();
 
@@ -2144,13 +2156,20 @@ public class ChatServiceTest extends AbstractWatsonxTest {
             mockHttpClientSend(any(), any(BodyHandler.class));
 
             var response = chat.get();
-            assertEquals(List.of("tool_calls", "tool_calls", "tool_calls", "tool_calls", "tool_calls"),
-                response.choices().stream().map(choice -> choice.finishReason()).toList());
-            assertEquals(FinishReason.TOOL_CALLS, assertThrows(EmptyChatResponseException.class, response::toAssistantMessage).finishReason());
+            assertEquals(8, response.choices().size());
+            assertEquals(List.of("length", "time_limit", "cancelled", "error", "stop", "tool_calls", "tool_calls"),
+                response.choices().stream().limit(7).map(ChatResponse.ResultChoice::finishReason).toList());
+            assertNull(response.choices().get(7).finishReason());
+            assertEquals(FinishReason.LENGTH, assertThrows(EmptyChatResponseException.class, response::toAssistantMessage).finishReason());
 
             var missingChoices = chat.get();
             assertEquals(FinishReason.INCOMPLETE,
                 assertThrows(EmptyChatResponseException.class, missingChoices::toAssistantMessage).finishReason());
+
+            var blocked = chat.get();
+            assertNull(blocked.choices().get(0).finishReason());
+            assertTrue(blocked.isBlockedByModeration());
+            assertEquals(blocked.moderations(), assertThrows(ModerationException.class, blocked::toAssistantMessage).moderations());
         });
     }
 

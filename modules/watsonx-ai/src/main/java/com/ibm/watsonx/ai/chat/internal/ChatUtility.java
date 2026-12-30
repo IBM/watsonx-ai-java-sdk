@@ -100,12 +100,20 @@ public class ChatUtility {
     }
 
     /**
-     * Applies extraction tags and the compatibility fallback for models that omit the tool call finish reason.
+     * Applies extraction tags and infers a missing finish reason for choices that contain required tool calls.
      */
     public static TextChatResponse completeTextChatResponse(TextChatResponse response, String toolChoiceOption, ExtractionTags extractionTags) {
         var builder = response.toBuilder().extractionTags(extractionTags);
-        if (ToolChoiceOption.REQUIRED.value().equals(toolChoiceOption) && nonNull(response.choices()))
-            builder.choices(response.choices().stream().map(choice -> choice.withFinishReason(FinishReason.TOOL_CALLS)).toList());
+        if (ToolChoiceOption.REQUIRED.value().equals(toolChoiceOption) && nonNull(response.choices())) {
+            builder.choices(response.choices().stream()
+                .map(choice -> {
+                    var reason = choice.finishReason();
+                    var message = choice.message();
+                    if ((isNull(reason) || reason.isBlank()) && nonNull(message) && nonNull(message.toolCalls()) && !message.toolCalls().isEmpty())
+                        return choice.withFinishReason(FinishReason.TOOL_CALLS);
+                    return choice;
+                }).toList());
+        }
         return builder.build();
     }
 }
