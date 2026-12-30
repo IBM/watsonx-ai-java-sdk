@@ -59,7 +59,7 @@ public class TextGenerationService extends ModelService implements TextGeneratio
     public TextGenerationResponse generate(TextGenerationRequest textGenerationRequest) {
         requireNonNull(textGenerationRequest, "textGenerationRequest cannot be null");
         var parameters = requireNonNullElseGet(textGenerationRequest.parameters(), () -> TextGenerationParameters.builder().build());
-        var request = buildTextRequest(textGenerationRequest, parameters, textGenerationRequest.moderation());
+        var request = buildTextRequest(textGenerationRequest, parameters);
         return client.generate(parameters.transactionId(), request);
     }
 
@@ -67,7 +67,7 @@ public class TextGenerationService extends ModelService implements TextGeneratio
     public CompletableFuture<Void> generateStreaming(TextGenerationRequest textGenerationRequest, TextGenerationHandler handler) {
         requireNonNull(textGenerationRequest, "textGenerationRequest cannot be null");
         var parameters = requireNonNullElseGet(textGenerationRequest.parameters(), () -> TextGenerationParameters.builder().build());
-        var request = buildTextRequest(textGenerationRequest, parameters, null);
+        var request = buildTextRequest(textGenerationRequest, parameters);
         return client.generateStreaming(parameters.transactionId(), request, handler);
     }
 
@@ -146,7 +146,7 @@ public class TextGenerationService extends ModelService implements TextGeneratio
             handler);
     }
 
-    private TextRequest buildTextRequest(TextGenerationRequest request, TextGenerationParameters parameters, Moderation moderation) {
+    private TextRequest buildTextRequest(TextGenerationRequest request, TextGenerationParameters parameters) {
         if (nonNull(request.deploymentId()))
             logger.info("The deploymentId parameter can not be used with the TextGenerationService. Use the DeploymentService instead");
 
@@ -156,7 +156,7 @@ public class TextGenerationService extends ModelService implements TextGeneratio
 
         var projectSpace = resolveProjectSpace(parameters);
         var modelId = requireNonNullElse(parameters.modelId(), this.modelId);
-        return new TextRequest(modelId, projectSpace.spaceId(), projectSpace.projectId(), input, parameters.toSanitized(false), moderation);
+        return new TextRequest(modelId, projectSpace.spaceId(), projectSpace.projectId(), input, parameters.toSanitized(false), request.moderation());
     }
 
     /**
