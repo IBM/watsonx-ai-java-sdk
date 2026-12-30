@@ -22,9 +22,14 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
 
-      - name: Identify a release prepared on main
+      - name: Validate the release version and identify a release prepared on main
         id: version
         run: |
+          version=$(python3 -c 'from xml.etree import ElementTree; print(ElementTree.parse("pom.xml").findtext("{*}version"))')
+          if [[ "$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The SDK version $version does not match the release tag $GITHUB_REF_NAME."
+            exit 1
+          fi
           current=$(awk -F '"' '/^[[:space:]]*current-version:/ { print $2 }' .github/project.yml)
           if [[ "$current" == "$GITHUB_REF_NAME" ]]; then
             echo "prepared=true" >> "$GITHUB_OUTPUT"
