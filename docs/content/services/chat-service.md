@@ -267,7 +267,7 @@ CompletableFuture<ChatResponse> future = chatService.chatStreaming(
 ChatResponse finalResponse = future.get();
 ```
 
-The overloads that accept consumers complete the returned future exceptionally when the stream reports an error.
+The overloads that accept consumers complete the returned future exceptionally when the stream reports an error or a text or reasoning consumer throws.
 
 ### Streaming Reasoning Tokens
 

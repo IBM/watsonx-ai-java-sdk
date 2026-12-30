@@ -57,6 +57,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.Test;
@@ -192,6 +193,33 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         } finally {
             response.cancel(true);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_fail_stream_when_a_consumer_throws(boolean thinkingConsumer) {
+        when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+        wireMock.stubFor(post("/ml/v1/text/chat_stream?version=%s".formatted(API_VERSION))
+            .willReturn(aResponse()
+                .withHeader("Content-Type", "text/event-stream")
+                .withBody("""
+                    data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"Thinking"}}]}
+
+                    data: {"choices":[{"index":0,"delta":{"content":"Answer"},"finish_reason":"stop"}]}
+
+                    """)));
+        var service = defaultRequestServiceBuilder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl()).build();
+        var failure = new IllegalStateException("consumer failed");
+        var answer = new StringBuilder();
+        Consumer<String> failingConsumer = ignored -> {
+            throw failure;
+        };
+        var response = thinkingConsumer
+            ? service.chatStreaming("Hi", answer::append, failingConsumer)
+            : service.chatStreaming("Hi", failingConsumer);
+
+        assertSame(failure, assertThrows(ExecutionException.class, () -> response.get(5, TimeUnit.SECONDS)).getCause());
+        assertTrue(answer.isEmpty());
     }
 
     @Test

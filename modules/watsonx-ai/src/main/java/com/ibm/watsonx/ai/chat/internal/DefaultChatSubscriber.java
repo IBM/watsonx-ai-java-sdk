@@ -138,6 +138,12 @@ public class DefaultChatSubscriber extends ChatSubscriber {
         CompletableFuture<ChatResponse> response,
         boolean continueOnError,
         boolean stopAtEndMarker) {
+        decorator.onConsumerFailure(error -> {
+            if (beginTermination()) {
+                stopTransport();
+                response.completeExceptionally(unwrap(error));
+            }
+        });
 
         return new Flow.Subscriber<String>() {
             private Flow.Subscription subscription;
