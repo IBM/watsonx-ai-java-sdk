@@ -59,6 +59,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -67,6 +69,8 @@ import org.mockito.quality.Strictness;
 import org.mockito.stubbing.Answer;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.auth.cp4d.CP4DAuthenticator;
+import com.ibm.watsonx.ai.core.auth.ibmcloud.IBMCloudAuthenticator;
 import com.ibm.watsonx.ai.core.exception.AuthenticationTokenExpiredException;
 import com.ibm.watsonx.ai.core.exception.AuthorizationRejectedException;
 import com.ibm.watsonx.ai.core.exception.InvalidInputArgumentException;
@@ -808,16 +812,53 @@ public class AsyncHttpClientTest {
         when(httpClient.sendAsync(any(), any(BodyHandler.class))).thenReturn(completedFuture(httpResponse));
         var client = HttpClientFactory.createAsync(authenticator, httpClient, LogMode.DISABLED);
 
+        var enteredCallback = new CountDownLatch(1);
+        var releaseCallback = new CountDownLatch(1);
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            var cancelled = client.send(cancellationRequest, BodyHandlers.ofString());
+            var independent = client.send(cancellationRequest, BodyHandlers.ofString());
+            cancelled.whenComplete((ignored, error) -> {
+                enteredCallback.countDown();
+                assertDoesNotThrow(() -> releaseCallback.await());
+            });
+            var cancelling = worker.submit(() -> cancelled.cancel(true));
+            assertTrue(enteredCallback.await(5, TimeUnit.SECONDS));
+            assertTrue(cancelled.isCancelled());
+            assertFalse(token.isDone());
+
+            token.complete("shared-token");
+
+            assertSame(httpResponse, independent.get(5, TimeUnit.SECONDS));
+            verify(httpClient, times(1)).sendAsync(any(), any(BodyHandler.class));
+            releaseCallback.countDown();
+            assertTrue(cancelling.get(5, TimeUnit.SECONDS));
+        } finally {
+            releaseCallback.countDown();
+            worker.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_cancel_only_the_request_waiter_when_using_a_built_in_authenticator(boolean cp4d) throws Exception {
+        Authenticator authenticator = cp4d ? mock(CP4DAuthenticator.class) : mock(IBMCloudAuthenticator.class);
+        var abandonedToken = new CompletableFuture<String>();
+        var independentToken = new CompletableFuture<String>();
+        when(authenticator.tokenAsync()).thenReturn(abandonedToken, independentToken);
+        when(authenticator.scheme()).thenReturn("Bearer");
+        when(httpClient.sendAsync(any(), any(BodyHandler.class))).thenReturn(completedFuture(httpResponse));
+        var client = HttpClientFactory.createAsync(authenticator, httpClient, LogMode.DISABLED);
+
         var cancelled = client.send(cancellationRequest, BodyHandlers.ofString());
         var independent = client.send(cancellationRequest, BodyHandlers.ofString());
         assertTrue(cancelled.cancel(true));
-        assertFalse(token.isDone());
 
-        token.complete("shared-token");
-
-        assertSame(httpResponse, independent.get(3, TimeUnit.SECONDS));
-        assertTrue(cancelled.isCancelled());
-        verify(httpClient, times(1)).sendAsync(any(), any(BodyHandler.class));
+        assertTrue(abandonedToken.isCancelled());
+        assertFalse(independentToken.isDone());
+        independentToken.complete("token");
+        assertSame(httpResponse, independent.get(5, TimeUnit.SECONDS));
+        verify(httpClient).sendAsync(any(), any(BodyHandler.class));
     }
 
     @Test

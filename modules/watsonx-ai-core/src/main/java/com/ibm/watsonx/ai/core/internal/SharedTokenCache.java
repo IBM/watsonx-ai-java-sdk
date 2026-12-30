@@ -7,10 +7,17 @@ package com.ibm.watsonx.ai.core.internal;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -24,7 +31,9 @@ import java.util.function.Supplier;
 public final class SharedTokenCache<T> {
     private final Predicate<T> expired;
     private final Supplier<CompletableFuture<T>> acquire;
-    private final AtomicReference<State<T>> state = new AtomicReference<>(new State<>(null, null));
+    private final long timeoutNanos;
+    private final Object lock = new Object();
+    private volatile State<T> state = new State<>(null, null);
 
     /**
      * Creates a cache whose synchronous and asynchronous callers share the same asynchronous acquisition.
@@ -33,8 +42,22 @@ public final class SharedTokenCache<T> {
      * @param acquire starts an asynchronous token acquisition
      */
     public SharedTokenCache(Predicate<T> expired, Supplier<CompletableFuture<T>> acquire) {
+        this(expired, acquire, Duration.ofSeconds(60));
+    }
+
+    /**
+     * Creates a cache with a deadline shared by all callers waiting for the same acquisition.
+     *
+     * @param expired determines whether the cached token is expired, including an empty cache represented by {@code null}
+     * @param acquire starts an asynchronous token acquisition
+     * @param timeout maximum duration of each shared acquisition
+     */
+    public SharedTokenCache(Predicate<T> expired, Supplier<CompletableFuture<T>> acquire, Duration timeout) {
         this.expired = requireNonNull(expired);
         this.acquire = requireNonNull(acquire);
+        timeoutNanos = TimeUnit.NANOSECONDS.convert(requireNonNull(timeout));
+        if (timeoutNanos <= 0)
+            throw new IllegalArgumentException("The token acquisition timeout must be positive");
     }
 
     /**
@@ -43,6 +66,10 @@ public final class SharedTokenCache<T> {
      * @return the cached or acquired token
      */
     public T token() {
+        var current = state;
+        if (nonNull(current.token()) && current.waiters() == null && !expired.test(current.token()))
+            return current.token();
+
         var waiting = tokenAsync();
         try {
             return waiting.get();
@@ -66,44 +93,96 @@ public final class SharedTokenCache<T> {
      * @return the caller's token future
      */
     public CompletableFuture<T> tokenAsync() {
-        while (true) {
+        var current = state;
+        if (current.waiters() == null && !expired.test(current.token()))
+            return completedFuture(current.token());
 
-            var current = state.get();
-
-            if (nonNull(current.acquisition()))
-                return current.acquisition().copy();
-
-            if (!expired.test(current.token()))
-                return completedFuture(current.token());
-
-            var acquisition = new State<>(current.token(), new CompletableFuture<T>());
-
-            if (!state.compareAndSet(current, acquisition))
-                continue;
-
-            try {
-                requireNonNull(acquire.get(), "Token acquisition future must not be null")
-                    .whenComplete((token, error) -> complete(acquisition, token, error));
-
-            } catch (Throwable error) {
-                complete(acquisition, null, error);
+        CompletableFuture<T> waiting;
+        boolean start;
+        synchronized (lock) {
+            current = state;
+            var waiters = current.waiters();
+            start = waiters == null;
+            if (start) {
+                if (!expired.test(current.token()))
+                    return completedFuture(current.token());
+                waiters = new HashSet<>();
+                current = new State<>(current.token(), waiters);
+                state = current;
             }
+            waiting = register(waiters);
+        }
 
-            return acquisition.acquisition().copy();
+        if (start)
+            acquire(current);
+        return waiting;
+    }
+
+    private CompletableFuture<T> register(Set<CompletableFuture<T>> waiters) {
+        var waiting = new CompletableFuture<T>();
+        waiters.add(waiting);
+        waiting.whenComplete((token, error) -> {
+            synchronized (lock) {
+                waiters.remove(waiting);
+            }
+        });
+        return waiting;
+    }
+
+    private void acquire(State<T> current) {
+        var result = new CompletableFuture<T>();
+        result.orTimeout(timeoutNanos, TimeUnit.NANOSECONDS)
+            .whenComplete((token, error) -> complete(current, token, error));
+
+        try {
+            var source = requireNonNull(acquire.get(), "Token acquisition future must not be null");
+            result.exceptionally(error -> {
+                if (error instanceof TimeoutException)
+                    CompletableFuture.runAsync(() -> source.cancel(true));
+                return null;
+            });
+            source.whenComplete((token, error) -> {
+                if (error == null)
+                    result.complete(token);
+                else
+                    result.completeExceptionally(new CompletionException(error));
+            });
+        } catch (Throwable error) {
+            result.completeExceptionally(new CompletionException(error));
         }
     }
 
-    private void complete(State<T> acquisition, T token, Throwable error) {
+    private void complete(State<T> current, T token, Throwable error) {
+        boolean timeout = error instanceof TimeoutException;
+        var failure = timeout ? new HttpTimeoutException("Token acquisition exceeded its timeout") : unwrap(error);
+        if (failure == null && token == null)
+            failure = new NullPointerException("Token response must not be null");
 
-        if (error == null && token == null)
-            error = new NullPointerException("Token response must not be null");
+        List<CompletableFuture<T>> waiters;
+        synchronized (lock) {
+            state = new State<>(failure == null ? token : current.token(), null);
+            waiters = new ArrayList<>(current.waiters());
+            current.waiters().clear();
+        }
 
-        state.compareAndSet(acquisition, new State<>(error == null ? token : acquisition.token(), null));
+        if (waiters.isEmpty())
+            return;
+        var completionFailure = failure == null ? null : new CompletionException(failure);
+        if (waiters.size() == 1 && !timeout) {
+            completeWaiter(waiters.get(0), token, completionFailure);
+            return;
+        }
 
-        if (error == null)
-            acquisition.acquisition().complete(token);
+        // Service callbacks may be waiting for a token on a single-threaded callback executor.
+        for (var waiter : waiters)
+            CompletableFuture.runAsync(() -> completeWaiter(waiter, token, completionFailure));
+    }
+
+    private void completeWaiter(CompletableFuture<T> waiter, T token, CompletionException failure) {
+        if (failure == null)
+            waiter.complete(token);
         else
-            acquisition.acquisition().completeExceptionally(unwrap(error));
+            waiter.completeExceptionally(failure);
     }
 
     private static Throwable unwrap(Throwable error) {
@@ -112,5 +191,5 @@ public final class SharedTokenCache<T> {
         return error;
     }
 
-    private record State<T>(T token, CompletableFuture<T> acquisition) {}
+    private record State<T>(T token, Set<CompletableFuture<T>> waiters) {}
 }

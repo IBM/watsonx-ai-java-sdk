@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures;
 import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 
 /**
@@ -31,15 +32,13 @@ class DefaultIAMRestClient extends CP4DRestClient {
 
     @Override
     public CompletableFuture<TokenResponse> tokenAsync(TokenRequest request) {
-        return asyncHttpClient
-            .send(createTokenRequest(request), BodyHandlers.ofString())
-            .thenCompose(identityResponse -> {
-                var tokenResponse = parseTokenResponse(identityResponse);
-                var httpRequest = createValidationRequest(request.username(), tokenResponse.accessToken());
-                return asyncHttpClient
-                    .send(httpRequest, BodyHandlers.ofString())
-                    .thenApply(httpResponse -> createTokenResponse(httpResponse, tokenResponse));
-            });
+        var identity = asyncHttpClient.send(createTokenRequest(request), BodyHandlers.ofString());
+        return CancellableFutures.thenCompose(identity, identityResponse -> {
+            var tokenResponse = parseTokenResponse(identityResponse);
+            var httpRequest = createValidationRequest(request.username(), tokenResponse.accessToken());
+            var validation = asyncHttpClient.send(httpRequest, BodyHandlers.ofString());
+            return CancellableFutures.thenApply(validation, httpResponse -> createTokenResponse(httpResponse, tokenResponse));
+        });
     }
 
     /*

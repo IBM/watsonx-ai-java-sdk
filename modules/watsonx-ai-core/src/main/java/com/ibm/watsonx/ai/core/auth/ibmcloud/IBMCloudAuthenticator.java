@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures;
 import com.ibm.watsonx.ai.core.internal.SharedTokenCache;
 
 /**
@@ -54,7 +55,7 @@ public class IBMCloudAuthenticator implements Authenticator {
             .httpClient(builder.httpClient)
             .verifySsl(builder.verifySsl)
             .build();
-        tokenCache = new SharedTokenCache<>(this::isExpired, () -> client.tokenAsync(apiKey, grantType));
+        tokenCache = new SharedTokenCache<>(this::isExpired, () -> client.tokenAsync(apiKey, grantType), timeout);
     }
 
     @Override
@@ -64,7 +65,7 @@ public class IBMCloudAuthenticator implements Authenticator {
 
     @Override
     public CompletableFuture<String> tokenAsync() {
-        return tokenCache.tokenAsync().thenApply(TokenResponse::accessToken);
+        return CancellableFutures.thenApply(tokenCache.tokenAsync(), TokenResponse::accessToken);
     }
 
     @Override
@@ -156,9 +157,9 @@ public class IBMCloudAuthenticator implements Authenticator {
         }
 
         /**
-         * Sets the timeout duration for the token request.
+         * Sets the timeout for acquiring a token, including retries and response body reads. The default is 60 seconds.
          *
-         * @param timeout The timeout duration for the token request.
+         * @param timeout the maximum duration of a shared token acquisition
          */
         public Builder timeout(Duration timeout) {
             this.timeout = timeout;

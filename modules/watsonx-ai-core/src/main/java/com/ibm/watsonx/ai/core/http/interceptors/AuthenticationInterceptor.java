@@ -10,6 +10,8 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.util.concurrent.CompletableFuture;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.auth.cp4d.CP4DAuthenticator;
+import com.ibm.watsonx.ai.core.auth.ibmcloud.IBMCloudAuthenticator;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.http.AsyncHttpInterceptor;
 import com.ibm.watsonx.ai.core.http.SyncHttpInterceptor;
@@ -32,8 +34,11 @@ public final class AuthenticationInterceptor implements SyncHttpInterceptor, Asy
 
     @Override
     public <T> CompletableFuture<HttpResponse<T>> intercept(HttpRequest request, BodyHandler<T> bodyHandler, int index, AsyncChain chain) {
-        return authenticator.tokenAsync()
-            .thenCompose(token -> chain.proceed(requestWithAuthHeader(request, token), bodyHandler));
+        var token = authenticator.tokenAsync();
+        // Built-in authenticators return a separate waiter for each caller. A custom authenticator may share its future.
+        if (authenticator instanceof IBMCloudAuthenticator || authenticator instanceof CP4DAuthenticator)
+            chain.onCancellation(() -> token.cancel(false));
+        return token.thenCompose(value -> chain.proceed(requestWithAuthHeader(request, value), bodyHandler));
     }
 
     @Override

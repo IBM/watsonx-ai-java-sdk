@@ -14,7 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -26,9 +30,121 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.ibm.watsonx.ai.core.internal.SharedTokenCache;
+import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 
 class SharedTokenCacheTest {
+
+    @Test
+    void should_expire_an_acquisition_and_ignore_a_late_response_when_the_source_cannot_be_cancelled() throws Exception {
+        var cancelAttempted = new CountDownLatch(1);
+        var stalled = new CompletableFuture<String>() {
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                cancelAttempted.countDown();
+                return false;
+            }
+        };
+        var calls = new AtomicInteger();
+        var cache = new SharedTokenCache<String>(Objects::isNull,
+            () -> calls.incrementAndGet() == 1 ? stalled : completedFuture("fresh"), Duration.ofMillis(400));
+
+        var first = cache.tokenAsync();
+        var second = cache.tokenAsync();
+        assertInstanceOf(HttpTimeoutException.class, assertThrows(ExecutionException.class, () -> first.get(3, TimeUnit.SECONDS)).getCause());
+        assertInstanceOf(HttpTimeoutException.class, assertThrows(ExecutionException.class, () -> second.get(3, TimeUnit.SECONDS)).getCause());
+        assertTrue(cancelAttempted.await(3, TimeUnit.SECONDS));
+
+        assertEquals("fresh", cache.token());
+        assertTrue(stalled.complete("late"));
+        assertEquals("fresh", cache.token());
+        assertEquals(2, calls.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_complete_other_waiters_even_when_inline_continuations_block(boolean timeout) throws Exception {
+        var source = new CompletableFuture<String>();
+        var duration = timeout ? Duration.ofMillis(400) : Duration.ofSeconds(60);
+        var cache = new SharedTokenCache<String>(Objects::isNull, () -> source, duration);
+        var entered = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        var first = cache.tokenAsync();
+        var second = cache.tokenAsync();
+
+        try {
+            for (var waiter : List.of(first, second)) {
+                waiter.whenComplete((token, error) -> {
+                    entered.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+            if (!timeout)
+                CompletableFuture.runAsync(() -> source.complete("token"));
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    @DisabledInNativeImage
+    void should_complete_shared_waiters_when_a_service_callback_is_waiting_for_the_token() throws Exception {
+        var callbackExecutor = ExecutorProvider.class.getDeclaredField("callbackExecutor");
+        callbackExecutor.setAccessible(true);
+        var previous = callbackExecutor.get(null);
+        var callbacks = Executors.newSingleThreadExecutor();
+        var source = new CompletableFuture<String>();
+        var started = new CountDownLatch(1);
+        var cache = new SharedTokenCache<String>(Objects::isNull, () -> {
+            started.countDown();
+            return source;
+        });
+
+        try {
+            callbackExecutor.set(null, callbacks);
+            var callback = callbacks.submit(cache::token);
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            var other = cache.tokenAsync();
+            source.complete("token");
+
+            assertEquals("token", callback.get(10, TimeUnit.SECONDS));
+            assertEquals("token", other.get(10, TimeUnit.SECONDS));
+        } finally {
+            source.complete("token");
+            callbacks.shutdownNow();
+            callbackExecutor.set(null, previous);
+        }
+    }
+
+    @Test
+    @DisabledInNativeImage
+    void should_remove_cancelled_waiters_while_the_shared_acquisition_is_still_running() throws Exception {
+        var source = new CompletableFuture<String>();
+        var cache = new SharedTokenCache<String>(Objects::isNull, () -> source);
+        var surviving = cache.tokenAsync();
+
+        for (int i = 0; i < 100; i++)
+            assertTrue(cache.tokenAsync().cancel(false));
+
+        var current = SharedTokenCache.class.getDeclaredField("state");
+        current.setAccessible(true);
+        var state = current.get(cache);
+        var waiters = state.getClass().getDeclaredField("waiters");
+        waiters.setAccessible(true);
+
+        assertEquals(1, ((Collection<?>) waiters.get(state)).size());
+        assertFalse(source.isDone());
+        source.complete("token");
+        assertEquals("token", surviving.get(3, TimeUnit.SECONDS));
+    }
 
     @Test
     void should_isolate_caller_completion_and_cancellation_from_the_cache() throws Exception {
@@ -65,7 +181,7 @@ class SharedTokenCacheTest {
                 return completedFuture("recovered");
             started.countDown();
             try {
-                assertTrue(release.await(3, TimeUnit.SECONDS));
+                assertTrue(release.await(10, TimeUnit.SECONDS));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new RuntimeException(e);
@@ -76,15 +192,15 @@ class SharedTokenCacheTest {
 
         try {
             var initiatingCall = worker.submit(cache::tokenAsync);
-            assertTrue(started.await(3, TimeUnit.SECONDS));
+            assertTrue(started.await(10, TimeUnit.SECONDS));
             var waiting = new ArrayList<CompletableFuture<String>>();
             for (int i = 0; i < 20; i++)
                 waiting.add(cache.tokenAsync());
 
             release.countDown();
-            waiting.add(initiatingCall.get(3, TimeUnit.SECONDS));
+            waiting.add(initiatingCall.get(10, TimeUnit.SECONDS));
             for (var waiter : waiting)
-                assertSame(rejected, assertThrows(ExecutionException.class, () -> waiter.get(3, TimeUnit.SECONDS)).getCause());
+                assertSame(rejected, assertThrows(ExecutionException.class, () -> waiter.get(10, TimeUnit.SECONDS)).getCause());
 
             assertEquals("recovered", cache.token());
             assertEquals(2, calls.get());
@@ -152,6 +268,51 @@ class SharedTokenCacheTest {
         assertInstanceOf(NullPointerException.class,
             assertThrows(ExecutionException.class, () -> cache.tokenAsync().get(3, TimeUnit.SECONDS)).getCause());
         assertEquals("recovered", cache.token());
+    }
+
+    @Test
+    void should_keep_sharing_an_acquisition_that_never_completes_after_the_waiting_thread_is_interrupted() throws Exception {
+        var never = new CompletableFuture<String>();
+        var calls = new AtomicInteger();
+        var started = new CountDownLatch(1);
+        var cache = new SharedTokenCache<String>(Objects::isNull, () -> {
+            calls.incrementAndGet();
+            started.countDown();
+            return never;
+        });
+        var failure = new AtomicReference<Throwable>();
+        var interrupted = new AtomicReference<Boolean>();
+        var waiting = new Thread(() -> {
+            try {
+                cache.token();
+            } catch (Throwable e) {
+                failure.set(e);
+                interrupted.set(Thread.currentThread().isInterrupted());
+            }
+        });
+
+        waiting.start();
+        try {
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            waiting.interrupt();
+            waiting.join(10_000);
+
+            assertFalse(waiting.isAlive());
+            assertInstanceOf(InterruptedException.class, failure.get().getCause());
+            assertTrue(interrupted.get());
+            assertFalse(never.isDone());
+
+            var later = cache.tokenAsync();
+            assertFalse(later.isDone());
+            assertEquals(1, calls.get());
+
+            never.complete("late-token");
+            assertEquals("late-token", later.get(10, TimeUnit.SECONDS));
+        } finally {
+            never.complete("late-token");
+            waiting.interrupt();
+            waiting.join(10_000);
+        }
     }
 
     @Test

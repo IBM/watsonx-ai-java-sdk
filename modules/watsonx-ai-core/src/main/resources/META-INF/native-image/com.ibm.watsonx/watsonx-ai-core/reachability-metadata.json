@@ -466,6 +466,9 @@
       "type": "java.lang.Record"
     },
     {
+      "type": "java.lang.Runnable"
+    },
+    {
       "type": "java.lang.RuntimeException"
     },
     {
@@ -1070,6 +1073,12 @@
       ]
     },
     {
+      "type": "java.util.concurrent.CompletionException"
+    },
+    {
+      "type": "java.util.concurrent.CompletionStage"
+    },
+    {
       "type": "java.util.concurrent.ConcurrentLinkedQueue",
       "fields": [
         {
@@ -1098,6 +1107,17 @@
       "type": "java.util.concurrent.CountDownLatch"
     },
     {
+      "type": "java.util.concurrent.DelayScheduler",
+      "fields": [
+        {
+          "name": "active"
+        },
+        {
+          "name": "pending"
+        }
+      ]
+    },
+    {
       "type": "java.util.concurrent.ForkJoinPool",
       "fields": [
         {
@@ -1114,6 +1134,23 @@
         },
         {
           "name": "threadIds"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.ForkJoinPool$WorkQueue",
+      "fields": [
+        {
+          "name": "array"
+        },
+        {
+          "name": "base"
+        },
+        {
+          "name": "phase"
+        },
+        {
+          "name": "top"
         }
       ]
     },
@@ -1537,48 +1574,6 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
-          "interfaces": [
-            "java.util.function.BiConsumer"
-          ]
-        }
-      },
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "java.util.LinkedHashMap"
-          ]
-        }
-      ]
-    },
-    {
-      "type": {
-        "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
-          "interfaces": [
-            "java.util.function.Consumer"
-          ]
-        }
-      },
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "java.util.ArrayList"
-          ]
-        },
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "java.util.LinkedHashSet"
-          ]
-        }
-      ]
-    },
-    {
-      "type": {
-        "lambda": {
           "declaringClass": "com.ibm.watsonx.ai.core.Json",
           "interfaces": [
             "java.util.function.Function"
@@ -1627,6 +1622,145 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.CancellableFutures",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture",
+            "java.lang.Runnable"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.atomic.AtomicReference",
+            "java.util.concurrent.CompletableFuture",
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.CancellableFutures",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.internal.CancellableFutures$CancellableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.CancellableFutures",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.function.Function",
+            "java.util.concurrent.atomic.AtomicReference"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.LinkedHashMap"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
+          "interfaces": [
+            "java.util.function.Consumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.ArrayList"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.LinkedHashSet"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
+            "java.util.concurrent.CompletableFuture",
+            "java.lang.Object",
+            "java.util.concurrent.CompletionException"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
           "interfaces": [
             "java.util.function.BiConsumer"
@@ -1639,6 +1773,38 @@
           "parameterTypes": [
             "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
             "com.ibm.watsonx.ai.core.internal.SharedTokenCache$State"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
+            "java.util.Set",
+            "java.util.concurrent.CompletableFuture"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.SharedTokenCache",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture"
           ]
         }
       ]
