@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.core.auth.cp4d;
 
 import static com.ibm.watsonx.ai.core.Json.fromJson;
+import static java.util.Objects.isNull;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpRequest;
@@ -35,7 +36,8 @@ class DefaultIAMRestClient extends CP4DRestClient {
         var identity = asyncHttpClient.send(createTokenRequest(request), BodyHandlers.ofString());
         return CancellableFutures.thenCompose(identity, identityResponse -> {
             var tokenResponse = parseTokenResponse(identityResponse);
-            var httpRequest = createValidationRequest(request.username(), tokenResponse.accessToken());
+            var accessToken = requireAccessToken(isNull(tokenResponse) ? null : tokenResponse.accessToken());
+            var httpRequest = createValidationRequest(request.username(), accessToken);
             var validation = asyncHttpClient.send(httpRequest, BodyHandlers.ofString());
             return CancellableFutures.thenApply(validation, httpResponse -> createTokenResponse(httpResponse, tokenResponse));
         });
@@ -98,8 +100,9 @@ class DefaultIAMRestClient extends CP4DRestClient {
      */
     private TokenResponse createTokenResponse(HttpResponse<String> httpResponse, TokenResponse tokenResponse) {
         var json = fromJson(httpResponse.body(), new TypeToken<Map<String, Object>>() {});
+        var accessToken = isNull(json) ? null : json.get(json.containsKey("accessToken") ? "accessToken" : "token");
         return new TokenResponse(
-            String.valueOf(json.containsKey("accessToken") ? json.get("accessToken") : json.get("token")),
+            requireAccessToken(accessToken),
             tokenResponse.refreshToken(),
             tokenResponse.tokenType(),
             tokenResponse.expiresIn(),

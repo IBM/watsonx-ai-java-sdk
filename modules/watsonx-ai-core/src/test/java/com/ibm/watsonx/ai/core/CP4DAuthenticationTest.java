@@ -23,30 +23,37 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hc.client5.http.utils.Base64;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -56,14 +63,72 @@ import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.auth.cp4d.AuthMode;
 import com.ibm.watsonx.ai.core.auth.cp4d.CP4DAuthenticator;
+import com.ibm.watsonx.ai.core.exception.AuthorizationRejectedException;
+import com.ibm.watsonx.ai.core.exception.JsonException;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.interceptors.LoggerInterceptor.LogMode;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 import com.ibm.watsonx.ai.core.utils.Utils;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 
 @ExtendWith(MockitoExtension.class)
 public class CP4DAuthenticationTest extends AbstractWatsonxTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisabledInNativeImage
+    void should_replace_a_cached_token_after_the_service_reports_it_expired(boolean async) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var acquisitions = new AtomicInteger();
+        var authorizationHeaders = new CopyOnWriteArrayList<String>();
+        server.createContext("/icp4d-api/v1/authorize", exchange -> {
+            var token = acquisitions.incrementAndGet() == 1 ? "expired-token" : "fresh-token";
+            sendResponse(exchange, 200, "{\"token\":\"%s\"}".formatted(token));
+        });
+        server.createContext("/resource", exchange -> {
+            var authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            authorizationHeaders.add(authorization);
+            if ("Bearer fresh-token".equals(authorization))
+                sendResponse(exchange, 200, "{}");
+            else
+                sendResponse(exchange, 401, "{\"errors\":[{\"code\":\"authentication_token_expired\"}]}");
+        });
+        server.createContext("/forbidden", exchange -> sendResponse(exchange, 403, "{\"errors\":[{\"code\":\"authorization_rejected\"}]}"));
+        server.start();
+
+        try {
+            var base = "http://127.0.0.1:" + server.getAddress().getPort();
+            var transport = HttpClient.newHttpClient();
+            var authenticator = CP4DAuthenticator.builder()
+                .baseUrl(base)
+                .username("username")
+                .password("password")
+                .httpClient(transport)
+                .build();
+            var request = HttpRequest.newBuilder(URI.create(base + "/resource")).GET().build();
+            var forbidden = HttpRequest.newBuilder(URI.create(base + "/forbidden")).GET().build();
+            var handler = BodyHandlers.ofString();
+
+            if (async) {
+                var client = HttpClientFactory.createAsync(authenticator, transport, LogMode.DISABLED);
+                assertEquals(200, client.send(request, handler).get(3, TimeUnit.SECONDS).statusCode());
+                var failure = assertThrows(ExecutionException.class, () -> client.send(forbidden, handler).get(3, TimeUnit.SECONDS));
+                assertInstanceOf(AuthorizationRejectedException.class, failure.getCause());
+            } else {
+                var client = HttpClientFactory.createSync(authenticator, transport, LogMode.DISABLED);
+                assertEquals(200, client.send(request, handler).statusCode());
+                assertThrows(AuthorizationRejectedException.class, () -> client.send(forbidden, handler));
+            }
+
+            assertEquals("fresh-token", authenticator.token());
+            assertEquals(List.of("Bearer expired-token", "Bearer fresh-token"), authorizationHeaders);
+            assertEquals(2, acquisitions.get());
+        } finally {
+            server.stop(0);
+        }
+    }
 
     @Test
     @DisabledInNativeImage
@@ -886,6 +951,56 @@ public class CP4DAuthenticationTest extends AbstractWatsonxTest {
             });
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = { "null", "{}", "{\"token\":null}", "{\"token\":\" \"}", "{\"token\":123}" })
+        void should_reject_invalid_legacy_tokens_and_recover_on_the_next_acquisition(String body) {
+            var invalid = responseBody(body);
+            var recovered = tokenResponse("recovered-token");
+            when(mockSecureHttpClient.<String>sendAsync(any(), any()))
+                .thenReturn(completedFuture(invalid))
+                .thenReturn(completedFuture(recovered));
+
+            withWatsonxServiceMock(() -> {
+                var authenticator = authenticator(AuthMode.LEGACY);
+                assertThrows(JsonException.class, authenticator::token);
+                assertEquals("recovered-token", authenticator.token());
+                verify(mockSecureHttpClient, times(2)).sendAsync(any(), any());
+            });
+        }
+
+        @Test
+        void should_reject_an_iam_identity_response_without_an_access_token() {
+            var invalid = responseBody("{}");
+            when(mockSecureHttpClient.<String>sendAsync(any(), any()))
+                .thenReturn(completedFuture(invalid));
+
+            withWatsonxServiceMock(() -> {
+                var authenticator = authenticator(AuthMode.IAM);
+                assertThrows(JsonException.class, authenticator::token);
+                verify(mockSecureHttpClient).sendAsync(any(), any());
+            });
+        }
+
+        @Test
+        void should_reject_an_invalid_iam_validation_token_and_recover_on_the_next_acquisition() {
+            var identity = completedFuture(identityResponse(false));
+            var invalid = responseBody("{\"accessToken\":123}");
+            var recovered = tokenResponse("recovered-token");
+            when(mockSecureHttpClient.<String>sendAsync(any(), any()))
+                .thenReturn(identity)
+                .thenReturn(completedFuture(invalid))
+                .thenReturn(identity)
+                .thenReturn(completedFuture(recovered));
+
+            withWatsonxServiceMock(() -> {
+                var authenticator = authenticator(AuthMode.IAM);
+                var failure = assertThrows(ExecutionException.class, () -> authenticator.tokenAsync().get(3, TimeUnit.SECONDS));
+                assertInstanceOf(JsonException.class, failure.getCause());
+                assertEquals("recovered-token", authenticator.token());
+                verify(mockSecureHttpClient, times(4)).sendAsync(any(), any());
+            });
+        }
+
         @Test
         void should_not_send_a_cancelled_service_request_after_shared_cp4d_authentication() {
             var login = new CompletableFuture<HttpResponse<String>>();
@@ -1034,7 +1149,7 @@ public class CP4DAuthenticationTest extends AbstractWatsonxTest {
         @Test
         void should_use_cached_token() throws Exception {
 
-            HttpResponse<String> response = identityResponse(false);
+            HttpResponse<String> response = tokenResponse("cached-token");
 
             withWatsonxServiceMock(() -> {
                 when(mockSecureHttpClient.<String>sendAsync(any(), any()))
@@ -1047,9 +1162,9 @@ public class CP4DAuthenticationTest extends AbstractWatsonxTest {
                     .build();
 
                 // Execute the http request.
-                assertDoesNotThrow(() -> authenticator.tokenAsync().get());
+                assertEquals("cached-token", assertDoesNotThrow(() -> authenticator.tokenAsync().get()));
                 // Get the value from the cache.
-                assertDoesNotThrow(() -> authenticator.tokenAsync().get());
+                assertEquals("cached-token", assertDoesNotThrow(() -> authenticator.tokenAsync().get()));
 
                 verify(mockSecureHttpClient, times(1)).sendAsync(any(), any());
             });
@@ -1209,11 +1324,23 @@ public class CP4DAuthenticationTest extends AbstractWatsonxTest {
         return response;
     }
 
-    @SuppressWarnings("unchecked")
     private HttpResponse<String> tokenResponse(String token) {
-        HttpResponse<String> response = mock(HttpResponse.class);
+        return responseBody("{\"token\":\"%s\"}".formatted(token));
+    }
 
-        when(response.body()).thenReturn("{\"token\":\"%s\"}".formatted(token));
+    @SuppressWarnings("unchecked")
+    private HttpResponse<String> responseBody(String body) {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.body()).thenReturn(body);
         return response;
+    }
+
+    private static void sendResponse(HttpExchange exchange, int status, String body) throws IOException {
+        var bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (var out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
     }
 }

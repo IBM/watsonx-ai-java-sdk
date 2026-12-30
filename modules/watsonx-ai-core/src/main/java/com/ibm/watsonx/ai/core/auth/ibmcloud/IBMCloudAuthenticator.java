@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Date;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
@@ -66,6 +67,11 @@ public class IBMCloudAuthenticator implements Authenticator {
     @Override
     public CompletableFuture<String> tokenAsync() {
         return CancellableFutures.thenApply(tokenCache.tokenAsync(), TokenResponse::accessToken);
+    }
+
+    @Override
+    public void invalidateToken(String token) {
+        tokenCache.invalidate(cached -> Objects.equals(cached.accessToken(), token));
     }
 
     @Override

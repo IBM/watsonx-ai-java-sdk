@@ -118,6 +118,20 @@ public final class SharedTokenCache<T> {
         return waiting;
     }
 
+    /**
+     * Discards a matching cached token while leaving any active acquisition and its waiters in place.
+     *
+     * @param matches identifies the cached token to discard
+     */
+    public void invalidate(Predicate<T> matches) {
+        requireNonNull(matches);
+        synchronized (lock) {
+            var current = state;
+            if (nonNull(current.token()) && matches.test(current.token()))
+                state = new State<>(null, current.waiters());
+        }
+    }
+
     private CompletableFuture<T> register(Set<CompletableFuture<T>> waiters) {
         var waiting = new CompletableFuture<T>();
         waiters.add(waiting);
@@ -160,7 +174,7 @@ public final class SharedTokenCache<T> {
 
         List<CompletableFuture<T>> waiters;
         synchronized (lock) {
-            state = new State<>(failure == null ? token : current.token(), null);
+            state = new State<>(failure == null ? token : state.token(), null);
             waiters = new ArrayList<>(current.waiters());
             current.waiters().clear();
         }

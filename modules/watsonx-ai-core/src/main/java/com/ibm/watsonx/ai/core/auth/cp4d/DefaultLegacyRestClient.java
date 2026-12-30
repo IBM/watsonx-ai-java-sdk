@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.core.auth.cp4d;
 
 import static com.ibm.watsonx.ai.core.Json.fromJson;
 import static com.ibm.watsonx.ai.core.Json.toJson;
+import static java.util.Objects.isNull;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -47,7 +48,8 @@ class DefaultLegacyRestClient extends CP4DRestClient {
      */
     private TokenResponse parseTokenResponse(HttpResponse<String> response) {
         var json = fromJson(response.body(), new TypeToken<Map<String, Object>>() {});
-        return new TokenResponse(String.valueOf(json.get("token")), null, null, null, null, null);
+        var accessToken = requireAccessToken(isNull(json) ? null : json.get("token"));
+        return new TokenResponse(accessToken, null, null, null, null, null);
     }
 
     /**

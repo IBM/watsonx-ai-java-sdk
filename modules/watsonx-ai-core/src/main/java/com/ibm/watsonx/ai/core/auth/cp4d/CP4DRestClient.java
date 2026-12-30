@@ -6,12 +6,14 @@ package com.ibm.watsonx.ai.core.auth.cp4d;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.Objects.requireNonNullElseGet;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ServiceLoader;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import com.ibm.watsonx.ai.core.exception.JsonException;
 import com.ibm.watsonx.ai.core.provider.HttpClientProvider;
 
 /**
@@ -39,7 +41,7 @@ public abstract class CP4DRestClient {
     protected CP4DRestClient(Builder<?, ?> builder) {
         baseUrl = requireNonNull(builder.baseUrl, "The baseUrl is mandatory");
         timeout = builder.timeout;
-        httpClient = requireNonNullElse(builder.httpClient, HttpClientProvider.httpClient(builder.verifySsl));
+        httpClient = requireNonNullElseGet(builder.httpClient, () -> HttpClientProvider.httpClient(builder.verifySsl));
     }
 
     /**
@@ -49,6 +51,12 @@ public abstract class CP4DRestClient {
      * @return a {@link CompletableFuture} that contains the token and related metadata
      */
     public abstract CompletableFuture<TokenResponse> tokenAsync(TokenRequest request);
+
+    static String requireAccessToken(Object value) {
+        if (value instanceof String token && !token.isBlank())
+            return token;
+        throw new JsonException("Expected a non-blank access token in the CP4D authentication response");
+    }
 
     /**
      * Creates a new {@link Builder} by loading the first available {@code CP4D*RestClientBuilderFactory} discovered via {@link ServiceLoader},
