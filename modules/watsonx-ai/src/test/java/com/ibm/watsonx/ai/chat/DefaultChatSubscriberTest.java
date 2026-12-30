@@ -9,18 +9,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.ibm.watsonx.ai.chat.decorator.ChatHandlerDecorator;
 import com.ibm.watsonx.ai.chat.interceptor.InterceptorContext;
+import com.ibm.watsonx.ai.chat.internal.ConsumerChatHandler;
 import com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.FinishReason;
@@ -96,6 +101,57 @@ class DefaultChatSubscriberTest {
         assertEquals(List.of(failure), errors);
         assertEquals(1, subscriptionCancellations.get());
         assertFalse(future.isCancelled());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_fail_with_the_consumer_error_when_the_body_is_open(boolean receiveEndMarker) throws Exception {
+        var failure = new IllegalStateException("consumer failed");
+        var callbackStarted = new CountDownLatch(1);
+        var finishCallback = new CompletableFuture<Void>();
+        var calls = new AtomicInteger();
+        var consumer = new ConsumerChatHandler(text -> {
+            calls.incrementAndGet();
+            callbackStarted.countDown();
+            finishCallback.join();
+            throw failure;
+        });
+        var handler = new ChatHandlerDecorator<ChatRequest>(consumer, null, null, null, null);
+        var subscriber = new DefaultChatSubscriber(new SseEventProcessor(List.of(), null, TextChatResponse::builder), handler);
+        var response = new CompletableFuture<ChatResponse>();
+        var transport = new CompletableFuture<Void>();
+        var stream = subscriber.asFlowSubscriber(response, false, true);
+        subscriber.attach(transport, response);
+        var subscriptionCancellations = new AtomicInteger();
+        stream.onSubscribe(new Flow.Subscription() {
+            @Override
+            public void request(long n) {}
+
+            @Override
+            public void cancel() {
+                subscriptionCancellations.incrementAndGet();
+            }
+        });
+
+        try {
+            stream.onNext("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"first\"}}]}");
+            assertTrue(callbackStarted.await(5, TimeUnit.SECONDS));
+            stream.onNext("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"second\"}}]}");
+            if (receiveEndMarker) {
+                stream.onNext("data: [DONE]");
+                assertTrue(transport.isCancelled());
+                assertFalse(response.isDone());
+            }
+            finishCallback.complete(null);
+
+            assertSame(failure, assertThrows(ExecutionException.class, () -> response.get(5, TimeUnit.SECONDS)).getCause());
+            assertThrows(ExecutionException.class, () -> handler.awaitCallbacks().get(5, TimeUnit.SECONDS));
+            assertEquals(1, calls.get());
+            assertEquals(1, subscriptionCancellations.get());
+            assertTrue(transport.isCancelled());
+        } finally {
+            finishCallback.complete(null);
+        }
     }
 
     @Test

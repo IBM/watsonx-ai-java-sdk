@@ -8,14 +8,17 @@ import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.chat.BaseChatRequest;
 import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatResponse;
+import com.ibm.watsonx.ai.chat.internal.ConsumerChatHandler;
 import com.ibm.watsonx.ai.chat.interceptor.InterceptorContext;
 import com.ibm.watsonx.ai.chat.interceptor.MessageInterceptor;
 import com.ibm.watsonx.ai.chat.interceptor.PartialResponseInterceptor;
@@ -90,6 +93,8 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
     private final AtomicReference<CompletableFuture<Void>> callbackChain =
         new AtomicReference<>(CompletableFuture.completedFuture(null));
 
+    private final CompletableFuture<Throwable> consumerFailure;
+
     /**
      * Set once the streaming request has been cancelled, after which no callback is delivered to the delegate.
      */
@@ -111,6 +116,7 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
         this.messageInterceptor = messageInterceptor;
         this.partialResponseInterceptor = partialResponseInterceptor;
         this.toolInterceptor = toolInterceptor;
+        this.consumerFailure = delegate instanceof ConsumerChatHandler ? new CompletableFuture<>() : null;
     }
 
     @Override
@@ -180,14 +186,30 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
     }
 
     /**
+     * Registers an action for the first failure thrown by a streaming response consumer.
+     *
+     * @param action the action to invoke with the failure
+     */
+    public void onConsumerFailure(Consumer<Throwable> action) {
+        if (nonNull(consumerFailure))
+            consumerFailure.thenAccept(action);
+    }
+
+    /**
      * Waits for every callback scheduled so far to be delivered.
      * <p>
-     * The returned future resolves to a list of all processed {@link CompletedToolCall} objects, in the order they were received.
+     * The returned future resolves to a list of all processed {@link CompletedToolCall} objects, in the order they were received. If a streaming
+     * response consumer throws, the future completes exceptionally with that failure.
      *
      * @return a CompletableFuture that resolves to a list of all processed tool calls
      */
     public CompletableFuture<List<CompletedToolCall>> awaitCallbacks() {
-        return callbackChain.get().thenApply(v -> processedToolCalls.stream().map(ProcessedToolCall::normalized).toList());
+        return callbackChain.get().thenApply(v -> {
+            var failure = isNull(consumerFailure) ? null : consumerFailure.getNow(null);
+            if (nonNull(failure))
+                throw new CompletionException(failure);
+            return processedToolCalls.stream().map(ProcessedToolCall::normalized).toList();
+        });
     }
 
     /**
@@ -266,10 +288,13 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
 
         previous.thenRunAsync(() -> {
             try {
-                if (!cancelled.get())
+                if (!cancelled.get() && (isNull(consumerFailure) || !consumerFailure.isDone()))
                     callback.run();
             } catch (RuntimeException | Error e) {
-                safeOnError(e);
+                if (nonNull(consumerFailure))
+                    consumerFailure.complete(e);
+                else
+                    safeOnError(e);
             } finally {
                 delivered.complete(null);
             }
