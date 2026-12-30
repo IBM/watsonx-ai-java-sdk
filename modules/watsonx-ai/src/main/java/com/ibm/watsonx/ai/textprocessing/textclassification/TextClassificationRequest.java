@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.textprocessing.textclassification;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import java.util.Map;
 import com.ibm.watsonx.ai.textprocessing.DataReference;
 

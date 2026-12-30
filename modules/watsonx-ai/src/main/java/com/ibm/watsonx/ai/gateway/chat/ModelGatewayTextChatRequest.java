@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.gateway.chat;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copy;
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copy;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import java.util.Collections;
 import java.util.LinkedHashMap;

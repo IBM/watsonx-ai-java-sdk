@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.detection.detector;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.requireNonNull;
 import java.util.LinkedHashMap;
 import java.util.Map;

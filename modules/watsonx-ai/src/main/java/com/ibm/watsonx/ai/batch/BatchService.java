@@ -26,7 +26,7 @@ import com.ibm.watsonx.ai.chat.ChatRequest;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.internal.ChatUtility;
 import com.ibm.watsonx.ai.core.Json;
-import com.ibm.watsonx.ai.core.Polling;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 import com.ibm.watsonx.ai.file.FileDeleteRequest;

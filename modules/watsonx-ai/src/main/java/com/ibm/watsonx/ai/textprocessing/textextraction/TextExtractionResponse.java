@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.textprocessing.textextraction;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import java.util.List;
 import java.util.Map;

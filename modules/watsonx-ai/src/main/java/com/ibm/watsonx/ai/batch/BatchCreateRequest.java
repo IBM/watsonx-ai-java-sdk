@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.batch;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNullElse;
 import java.time.Duration;

@@ -10247,7 +10247,7 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.core.ImmutableCollections",
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
           "interfaces": [
             "java.util.function.BiConsumer"
           ]
@@ -10265,7 +10265,7 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "com.ibm.watsonx.ai.core.ImmutableCollections",
+          "declaringClass": "com.ibm.watsonx.ai.core.internal.ImmutableCollections",
           "interfaces": [
             "java.util.function.Consumer"
           ]

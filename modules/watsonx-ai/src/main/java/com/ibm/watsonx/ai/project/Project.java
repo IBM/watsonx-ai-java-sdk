@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.project;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyList;
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyList;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import java.util.Collections;
 import java.util.LinkedHashMap;

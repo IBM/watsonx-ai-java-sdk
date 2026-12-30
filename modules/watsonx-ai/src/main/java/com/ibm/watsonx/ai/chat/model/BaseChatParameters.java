@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.chat.model;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copy;
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copy;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
