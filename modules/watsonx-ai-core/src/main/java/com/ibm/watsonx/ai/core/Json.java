@@ -9,16 +9,21 @@ import static java.util.Objects.nonNull;
 import java.util.List;
 import java.util.ServiceLoader;
 import java.util.StringJoiner;
+import java.util.concurrent.locks.ReentrantLock;
 import com.ibm.watsonx.ai.core.exception.JsonException;
 import com.ibm.watsonx.ai.core.spi.json.JsonProvider;
 import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 
 /**
  * Utility methods for JSON serialization and deserialization using the configured {@link JsonProvider}.
+ * <p>
+ * The first successful lookup caches one provider for this class loader. A lookup with no provider or no unique choice throws
+ * {@link IllegalStateException} and can be retried on a later call.
  */
 public final class Json {
 
-    private static final JsonProvider provider = loadProvider();
+    private static final ReentrantLock PROVIDER_LOCK = new ReentrantLock();
+    private static volatile JsonProvider provider;
 
     private Json() {}
 
@@ -31,7 +36,7 @@ public final class Json {
      * @return the deserialized object
      */
     public static <T> T fromJson(String json, Class<T> clazz) {
-        return provider.fromJson(json, clazz);
+        return provider().fromJson(json, clazz);
     }
 
     /**
@@ -43,7 +48,7 @@ public final class Json {
      * @return the deserialized object
      */
     public static <T> T fromJson(String json, TypeToken<T> typeToken) {
-        return provider.fromJson(json, typeToken);
+        return provider().fromJson(json, typeToken);
     }
 
     /**
@@ -53,7 +58,7 @@ public final class Json {
      * @return the JSON string
      */
     public static String toJson(Object object) {
-        return provider.toJson(object);
+        return provider().toJson(object);
     }
 
     /**
@@ -63,7 +68,7 @@ public final class Json {
      * @return a JSON-formatted string representation of the object
      */
     public static String prettyPrint(Object object) {
-        return provider.prettyPrint(object);
+        return provider().prettyPrint(object);
     }
 
     /**
@@ -73,7 +78,7 @@ public final class Json {
      * @return the formatted JSON object, or the original input when it is not exactly one JSON object
      */
     public static String prettyPrintObject(String json) {
-        return provider.prettyPrintObject(json);
+        return provider().prettyPrintObject(json);
     }
 
     /**
@@ -83,7 +88,7 @@ public final class Json {
      * @return {@code true} if the string is a valid JSON object, {@code false} otherwise
      */
     public static boolean isValidObject(String json) {
-        return provider.isValidObject(json);
+        return provider().isValidObject(json);
     }
 
     /**
@@ -140,9 +145,10 @@ public final class Json {
         if (end >= json.length() || !json.substring(end + 1).chars().allMatch(Json::isJsonWhitespace))
             return null;
 
+        var current = provider();
         try {
-            var object = fromJson(json, String.class);
-            return isValidObject(object) ? object : null;
+            var object = current.fromJson(json, String.class);
+            return current.isValidObject(object) ? object : null;
         } catch (RuntimeException e) {
             return null;
         }
@@ -150,10 +156,6 @@ public final class Json {
 
     private static boolean isJsonWhitespace(int character) {
         return character == ' ' || character == '\t' || character == '\r' || character == '\n';
-    }
-
-    private static JsonProvider loadProvider() {
-        return loadProvider(Thread.currentThread().getContextClassLoader(), Json.class.getClassLoader());
     }
 
     static JsonProvider loadProvider(ClassLoader primary, ClassLoader fallback) {
@@ -190,5 +192,21 @@ public final class Json {
         }
 
         return candidates.get(0);
+    }
+
+    private static JsonProvider provider() {
+        var current = provider;
+        if (nonNull(current))
+            return current;
+
+        // Discovery can run custom provider code. Waiting for it must release a virtual thread's carrier on Java 21.
+        PROVIDER_LOCK.lock();
+        try {
+            if (isNull(provider))
+                provider = loadProvider(Thread.currentThread().getContextClassLoader(), Json.class.getClassLoader());
+            return provider;
+        } finally {
+            PROVIDER_LOCK.unlock();
+        }
     }
 }
