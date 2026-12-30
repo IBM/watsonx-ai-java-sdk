@@ -62,7 +62,7 @@ A transport failure, such as a connection closing before the response body arriv
 | `TokenQuotaReachedException` | 429 | `token_quota_reached` | Token quota for the account or project has been reached |
 | `UserAuthorizationFailedException` | 403 | `user_authorization_failed` | User-level authorization check failed |
 
-> **Automatic token refresh:** `AuthenticationTokenExpiredException` is caught internally by the SDK, which refreshes the token and retries the request. You will only see this exception if the retry also fails. The retry limit is configurable via `WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES`. See [Environment Variables](./environment-variables).
+> When the service reports `AuthenticationTokenExpiredException`, the SDK asks the authenticator to invalidate the rejected token before retrying the request. The built-in authenticators discard that token from their caches. Custom authenticators that cache tokens can implement `Authenticator.invalidateToken(String)` to do the same. Configure the retry limit with `WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES`. See [Environment Variables](./environment-variables).
 
 ---
 

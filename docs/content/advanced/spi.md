@@ -177,12 +177,12 @@ The SDK uses three distinct executors internally, each replaceable independently
 | SPI interface | Default behavior | Used for |
 |---------------|-----------------|---------|
 | `CpuExecutorProvider` | `ForkJoinPool.commonPool()` | CPU-bound tasks: JSON parsing, data transformation |
-| `IOExecutorProvider` | Virtual threads (Java 21+), cached thread pool (Java 17 to 20). A fixed pool can be forced via `WATSONX_IO_EXECUTOR_THREADS` | HTTP response processing, SSE stream parsing |
-| `CallbackExecutorProvider` | Virtual threads (Java 21+), cached thread pool (Java 17 to 20) | User callbacks in `ChatHandler` and `TextGenerationHandler` |
+| `IOExecutorProvider` | Virtual threads (Java 21+), cached thread pool (Java 17 to 20). A fixed pool can be forced via `WATSONX_IO_EXECUTOR_THREADS` | HTTP response processing, SSE parsing, and callbacks on the text generation stream |
+| `CallbackExecutorProvider` | Virtual threads (Java 21+), cached thread pool (Java 17 to 20) | Chat callbacks and custom HTTP logging |
 
-The three executors are intentionally separate to prevent user callback code from blocking the SSE parsing thread, and to keep CPU-bound work off the I/O thread.
+Chat dispatches callbacks separately from SSE parsing. Text generation invokes its handler while processing the stream, so a slow handler delays subsequent chunks. On Java 21 through 23, blocking under an application monitor can pin a carrier thread.
 
-The same pattern applies to `CpuExecutorProvider` and `IOExecutorProvider`. The executor is loaded once at startup and cached for the lifetime of the JVM.
+The SDK selects providers on first access, initializes each executor on demand, and reuses it for the lifetime of the SDK class loader.
 
 ### Providing a custom executor
 
@@ -242,7 +242,7 @@ With the content:
 com.example.watsonx.executor.CustomCallbackExecutorProvider
 ```
 
-Once registered, all user callbacks (`ChatHandler`, `TextGenerationHandler`) will execute on your custom thread pool instead of the default virtual threads or cached thread pool.
+Chat callbacks and custom HTTP logging use your executor once the provider is registered.
 
 ### Example: Custom CPU executor
 
