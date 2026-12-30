@@ -489,6 +489,36 @@ public class TextGenerationServiceTest extends AbstractWatsonxTest {
     }
 
     @Test
+    void should_send_moderation_in_streaming_request() throws Exception {
+        var expectedBody = """
+            {
+              "model_id": "model",
+              "project_id": "project",
+              "input": "Hello",
+              "parameters": {},
+              "moderations": {
+                "pii": {
+                  "input": {"enabled": true},
+                  "output": {"enabled": false},
+                  "mask": {"remove_entity_value": true}
+                }
+              }
+            }
+            """;
+        wireMock.stubFor(post("/ml/v1/text/generation_stream?version=%s".formatted(API_VERSION))
+            .withRequestBody(equalToJson(expectedBody))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "text/event-stream")
+                .withBody("data: {\"results\":[{\"generated_text\":\"Hi\"}]}\n\n")));
+        when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+
+        var service = TextGenerationService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl()).authenticator(mockAuthenticator)
+            .projectId("project").modelId("model").build();
+        var request = TextGenerationRequest.builder().input("Hello").moderation(Moderation.builder().pii(true, false, true).build()).build();
+
+        service.generateStreaming(request, mock(TextGenerationHandler.class)).get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
     void should_throw_exceptions_for_invalid_requests() throws Exception {
 
         var textGenerationService = TextGenerationService.builder()
