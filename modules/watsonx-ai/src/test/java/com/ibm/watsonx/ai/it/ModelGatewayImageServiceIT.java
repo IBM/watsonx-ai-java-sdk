@@ -18,13 +18,13 @@ import com.ibm.watsonx.ai.gateway.image.ModelGatewayImageParameters.Quality;
 import com.ibm.watsonx.ai.gateway.image.ModelGatewayImageParameters.Size;
 import com.ibm.watsonx.ai.gateway.image.ModelGatewayImageService;
 
-@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "WATSONX_URL", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY_GATEWAY", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_GATEWAY_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_GATEWAY_IMAGE_MODEL", matches = ".+")
 public class ModelGatewayImageServiceIT {
 
-    static final String API_KEY = System.getenv("WATSONX_API_KEY");
-    static final String URL = System.getenv("WATSONX_URL");
+    static final String API_KEY = System.getenv("WATSONX_API_KEY_GATEWAY");
+    static final String URL = System.getenv("WATSONX_GATEWAY_URL");
     static final String IMAGE_MODEL = System.getenv("WATSONX_GATEWAY_IMAGE_MODEL");
 
     static final Authenticator authentication = IBMCloudAuthenticator.builder()

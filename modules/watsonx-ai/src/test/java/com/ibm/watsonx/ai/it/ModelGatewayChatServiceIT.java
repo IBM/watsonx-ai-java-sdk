@@ -63,12 +63,12 @@ import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatRequest;
 import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatResponse;
 import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatService;
 
-@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "WATSONX_URL", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY_GATEWAY", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "WATSONX_GATEWAY_URL", matches = ".+")
 public class ModelGatewayChatServiceIT {
 
-    static final String API_KEY = System.getenv("WATSONX_API_KEY");
-    static final String URL = System.getenv("WATSONX_URL");
+    static final String API_KEY = System.getenv("WATSONX_API_KEY_GATEWAY");
+    static final String URL = System.getenv("WATSONX_GATEWAY_URL");
     static final String CHAT_MODEL_CLAUDE = System.getenv("WATSONX_GATEWAY_CHAT_MODEL_CLAUDE");
     static final String CHAT_MODEL_GEMMA = System.getenv("WATSONX_GATEWAY_CHAT_MODEL_GEMMA");
     static final String CHAT_MODEL_OPENAI = System.getenv("WATSONX_GATEWAY_CHAT_MODEL_OPENAI");
