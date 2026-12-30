@@ -25,7 +25,6 @@ import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatParameters.Router;
 import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatParameters.ServiceTier;
 import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatParameters.StreamOptions;
 
-@SuppressWarnings("deprecation")
 public class ModelGatewayChatParametersTest {
 
     @Test

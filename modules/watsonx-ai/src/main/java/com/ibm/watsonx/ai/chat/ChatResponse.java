@@ -7,6 +7,7 @@
 package com.ibm.watsonx.ai.chat;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import java.util.List;
 import java.util.stream.IntStream;
 import com.ibm.watsonx.ai.chat.exception.EmptyChatResponseException;
@@ -30,9 +31,17 @@ public class ChatResponse {
      *
      * @param index the position of this choice in the list of choices
      * @param message the message produced by the model for this choice
-     * @param finishReason the reason the model stopped generating tokens for this choice
+     * @param finishReason the reason the model stopped generating tokens for this choice.
      */
     public record ResultChoice(Integer index, ResultMessage message, String finishReason) {
+
+        /**
+         * Creates a result choice and stores a blank finish reason as {@code null}.
+         */
+        public ResultChoice {
+            if (nonNull(finishReason) && finishReason.isBlank())
+                finishReason = null;
+        }
 
         /**
          * Returns a copy of this {@link ResultChoice} with a new result message.
@@ -210,9 +219,10 @@ public class ChatResponse {
             thinking = extractionTags.extractThinking(message.content());
         }
 
+        var toolCalls = finishReason == FinishReason.CONTENT_FILTER ? null : message.toolCalls();
         if ((isNull(content) || content.isBlank()) &&
             (isNull(message.refusal()) || message.refusal().isBlank()) &&
-            (isNull(message.toolCalls()) || message.toolCalls().isEmpty()))
+            (isNull(toolCalls) || toolCalls.isEmpty()))
             throw new EmptyChatResponseException(
                 "The model generated no content, tool calls or refusal (finish reason: %s)".formatted(finishReason),
                 this,
@@ -224,7 +234,7 @@ public class ChatResponse {
             thinking,
             null,
             message.refusal(),
-            message.toolCalls());
+            toolCalls);
     }
 
     /**

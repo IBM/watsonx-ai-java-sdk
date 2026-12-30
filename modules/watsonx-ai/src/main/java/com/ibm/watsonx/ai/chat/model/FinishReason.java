@@ -42,7 +42,12 @@ public enum FinishReason {
     /**
      * The API response is still in progress.
      */
-    INCOMPLETE(null);
+    INCOMPLETE(null),
+
+    /**
+     * Generation stopped because the provider's content filter flagged the response.
+     */
+    CONTENT_FILTER("content_filter");
 
     private final String value;
 
@@ -62,11 +67,11 @@ public enum FinishReason {
     /**
      * Maps a string value returned by the API to the corresponding {@link FinishReason} enum.
      *
-     * @param value the finish reason value
+     * @param value the finish reason value. A missing or blank value maps to {@link #INCOMPLETE}
      * @return the matching {@link FinishReason}
      */
     public static FinishReason fromValue(String value) {
-        return value == null
+        return value == null || value.isBlank()
             ? INCOMPLETE
             : switch(value) {
                 case "stop" -> STOP;
@@ -75,6 +80,7 @@ public enum FinishReason {
                 case "time_limit" -> TIME_LIMIT;
                 case "cancelled" -> CANCELLED;
                 case "error" -> ERROR;
+                case "content_filter" -> CONTENT_FILTER;
                 default -> throw new IllegalArgumentException("Unknown finish reason: " + value);
             };
     }

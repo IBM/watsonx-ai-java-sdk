@@ -2139,6 +2139,8 @@ public class ChatServiceTest extends AbstractWatsonxTest {
             ]}
             """, "{}", """
             {"choices":[{"index":0}],"moderations":{"pii":[{"score":0.95,"input":true,"entity":"EmailAddress"}]}}
+            """, """
+            {"choices":[{"index":0,"finish_reason":" ","message":{"role":"assistant","content":"Answer"}}]}
             """);
         var messages = List.<ChatMessage>of(UserMessage.text("Hello"));
         var parameters = ChatParameters.builder().toolChoiceOption(ToolChoiceOption.REQUIRED).build();
@@ -2170,6 +2172,12 @@ public class ChatServiceTest extends AbstractWatsonxTest {
             assertNull(blocked.choices().get(0).finishReason());
             assertTrue(blocked.isBlockedByModeration());
             assertEquals(blocked.moderations(), assertThrows(ModerationException.class, blocked::toAssistantMessage).moderations());
+
+            var blankReason = chat.get();
+            assertNull(blankReason.choices().get(0).finishReason());
+            assertEquals(FinishReason.INCOMPLETE, blankReason.finishReason());
+            assertEquals(FinishReason.INCOMPLETE, FinishReason.fromValue(" "));
+            assertEquals("Answer", blankReason.toAssistantMessage().content());
         });
     }
 
