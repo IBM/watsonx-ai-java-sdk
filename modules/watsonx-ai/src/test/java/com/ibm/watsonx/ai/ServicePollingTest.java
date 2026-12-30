@@ -345,7 +345,7 @@ class ServicePollingTest extends AbstractWatsonxTest {
 
             assertNotNull(poll.get());
             assertTrue(poll.get().timeout().orElseThrow().compareTo(budget) < 0);
-            assertEquals(1, cancellations.get());
+            assertEquals(type == JobType.BATCH ? 0 : 1, cancellations.get());
         }
     }
 

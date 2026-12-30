@@ -35,7 +35,11 @@ final class DefaultRestClient extends BatchRestClient {
 
     @Override
     public BatchData submit(BatchCreateRequest request) {
+        return submit(request, null);
+    }
 
+    @Override
+    BatchData submit(BatchCreateRequest request, BatchSubmission submission) {
         var httpRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/ml/v1/batches?version=%s".formatted(version)))
             .POST(BodyPublishers.ofString(Json.toJson(request)))
             .timeout(timeout)
@@ -53,7 +57,11 @@ final class DefaultRestClient extends BatchRestClient {
 
         try {
 
-            var httpResponse = syncHttpClient.send(httpRequest.build(), BodyHandlers.ofString());
+            var post = httpRequest.build();
+            var handler = BodyHandlers.ofString();
+            var httpResponse = nonNull(submission)
+                ? syncHttpClient.sendWithAttemptInterceptor(post, handler, submission)
+                : syncHttpClient.send(post, handler);
             return fromJson(httpResponse.body(), BatchData.class);
 
         } catch (InterruptedException e) {

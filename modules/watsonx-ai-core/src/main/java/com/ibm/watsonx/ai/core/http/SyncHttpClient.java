@@ -81,6 +81,25 @@ public final class SyncHttpClient extends BaseHttpClient {
     }
 
     /**
+     * Sends a request with an interceptor scoped to that request. It runs after the configured interceptors, once for each attempt that reaches the
+     * transport.
+     *
+     * @param request the HTTP request to send
+     * @param bodyHandler the body handler for the response
+     * @param attemptInterceptor the interceptor for individual transport attempts
+     * @param <T> the type of the response body
+     * @return the HTTP response
+     * @throws IOException if an I/O error occurs when sending or receiving the request
+     * @throws InterruptedException if the operation is interrupted while waiting for the response
+     */
+    public <T> HttpResponse<T> sendWithAttemptInterceptor(HttpRequest request, BodyHandler<T> bodyHandler,
+        SyncHttpInterceptor attemptInterceptor) throws WatsonxException, IOException, InterruptedException {
+        var requestInterceptors = new ArrayList<>(interceptors);
+        requestInterceptors.add(requireNonNull(attemptInterceptor, "The attempt interceptor cannot be null"));
+        return new InterceptorChain(delegate, requestInterceptors, null).proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
+    }
+
+    /**
      * Sends a synchronous HTTP request with a time budget shared by all attempts and retry delays.
      * <p>
      * Each HTTP attempt uses the smaller of its configured timeout and the remaining budget. Successful responses are returned so callers can inspect
