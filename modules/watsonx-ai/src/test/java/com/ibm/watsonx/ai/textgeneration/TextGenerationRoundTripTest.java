@@ -6,7 +6,9 @@ package com.ibm.watsonx.ai.textgeneration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,8 @@ import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.textgeneration.Moderation.InputRanges;
 import com.ibm.watsonx.ai.textgeneration.Moderation.TextModeration;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters.ReturnOptions;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResults;
 
 public class TextGenerationRoundTripTest {
 
@@ -60,11 +64,99 @@ public class TextGenerationRoundTripTest {
         var response = Json.fromJson(expected, TextGenerationResponse.class);
         assertEquals("Hello", response.toText());
         assertEquals("Hello", response.results().get(0).generatedTokens().get(0).topTokens().get(0).text());
-        assertEquals(5, response.results().get(0).moderations().hap().position().end());
+        var moderations = response.results().get(0).moderations();
+        assertEquals(5, moderations.hap().position().end());
+        assertEquals(List.of(moderations.hap()), moderations.hapMatches());
+        assertNull(moderations.piiMatches());
+        assertNull(moderations.graniteGuardianMatches());
 
         var json = Json.toJson(response);
         JSONAssert.assertEquals(expected, json, true);
         assertEquals(response, Json.fromJson(json, TextGenerationResponse.class));
+    }
+
+    @Test
+    void should_round_trip_lists_of_moderation_matches() {
+        var expected = """
+            {
+                "model_id": "generation-model",
+                "results": [{
+                    "generated_text": "",
+                    "moderations": {
+                        "hap": [],
+                        "pii": [
+                            {"score": 0.75, "input": true, "entity": "EmailAddress", "position": {"start": 0, "end": 16}},
+                            {"score": 0.875, "input": true, "entity": "PhoneNumber", "position": {"start": 17, "end": 29}}
+                        ],
+                        "granite_guardian": [
+                            {"score": 0.5, "input": true, "entity": "RiskA"},
+                            {"score": 0.25, "input": false, "entity": "RiskB"}
+                        ]
+                    }
+                }]
+            }
+            """;
+
+        var response = Json.fromJson(expected, TextGenerationResponse.class);
+        var moderations = response.results().get(0).moderations();
+        assertEquals(List.of(), moderations.hapMatches());
+        assertNull(moderations.hap());
+        assertEquals(List.of("EmailAddress", "PhoneNumber"), moderations.piiMatches().stream().map(ModerationResult::entity).toList());
+        assertEquals("EmailAddress", moderations.pii().entity());
+        assertEquals(List.of("RiskA", "RiskB"), moderations.graniteGuardianMatches().stream().map(ModerationResult::entity).toList());
+        assertEquals("RiskA", moderations.graniteGuardian().entity());
+
+        var json = Json.toJson(response);
+        JSONAssert.assertEquals(expected, json, true);
+        assertEquals(response, Json.fromJson(json, TextGenerationResponse.class));
+    }
+
+    @Test
+    void should_write_a_single_moderation_match_as_an_object() {
+        var input = """
+            {
+                "model_id": "generation-model",
+                "results": [{
+                    "generated_text": "",
+                    "moderations": {
+                        "pii": [{"score": 0.75, "input": true, "entity": "EmailAddress", "position": {"start": 0, "end": 16}}]
+                    }
+                }]
+            }
+            """;
+        var expected = """
+            {
+                "model_id": "generation-model",
+                "results": [{
+                    "generated_text": "",
+                    "moderations": {
+                        "pii": {"score": 0.75, "input": true, "entity": "EmailAddress", "position": {"start": 0, "end": 16}}
+                    }
+                }]
+            }
+            """;
+
+        var response = Json.fromJson(input, TextGenerationResponse.class);
+        assertEquals(1, response.results().get(0).moderations().piiMatches().size());
+
+        var json = Json.toJson(response);
+        JSONAssert.assertEquals(expected, json, true);
+        assertEquals(response, Json.fromJson(json, TextGenerationResponse.class));
+    }
+
+    @Test
+    void should_copy_and_expose_immutable_moderation_matches() {
+        var match = new ModerationResult(0.75f, true, null, "EmailAddress", null);
+        var matches = new ArrayList<>(List.of(match));
+        var moderations = ModerationResults.ofMatches(matches, matches, matches);
+        matches.clear();
+
+        assertEquals(List.of(match), moderations.hapMatches());
+        assertEquals(List.of(match), moderations.piiMatches());
+        assertEquals(List.of(match), moderations.graniteGuardianMatches());
+        assertThrows(UnsupportedOperationException.class, moderations.hapMatches()::clear);
+        assertThrows(UnsupportedOperationException.class, moderations.piiMatches()::clear);
+        assertThrows(UnsupportedOperationException.class, moderations.graniteGuardianMatches()::clear);
     }
 
     @Test

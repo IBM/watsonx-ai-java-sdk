@@ -13,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -87,6 +88,8 @@ import com.ibm.watsonx.ai.textgeneration.Moderation.InputRanges;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters.LengthPenalty;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters.ReturnOptions;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResults;
 import com.ibm.watsonx.ai.textprocessing.GroundingHints;
 import com.ibm.watsonx.ai.textprocessing.KvpFields;
 import com.ibm.watsonx.ai.textprocessing.KvpFields.KvpField;
@@ -129,6 +132,7 @@ public class WatsonxJacksonModule extends SimpleModule {
         setMixInAnnotation(TextGenerationParameters.Builder.class, TextGenerationParametersBuilderMixin.class);
         setMixInAnnotation(Moderation.class, ModerationMixin.class);
         setMixInAnnotation(Moderation.Builder.class, ModerationBuilderMixin.class);
+        setMixInAnnotation(ModerationResults.class, TextGenerationModerationResultsMixin.class);
 
         // --- Chat Moderation Mixin --- //
         setMixInAnnotation(ChatModeration.class, ChatModerationMixin.class);
@@ -239,6 +243,27 @@ public class WatsonxJacksonModule extends SimpleModule {
 
     @JsonPOJOBuilder(withPrefix = "")
     public abstract static class ModerationBuilderMixin {}
+
+    public abstract static class TextGenerationModerationResultsMixin {
+        @JsonCreator
+        public TextGenerationModerationResultsMixin(
+            @JsonProperty("hap") @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY) List<ModerationResult> hap,
+            @JsonProperty("pii") @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY) List<ModerationResult> pii,
+            @JsonProperty("granite_guardian")
+            @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY) List<ModerationResult> graniteGuardian) {}
+
+        @JsonProperty("hap")
+        @JsonFormat(with = JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
+        abstract List<ModerationResult> hapMatches();
+
+        @JsonProperty("pii")
+        @JsonFormat(with = JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
+        abstract List<ModerationResult> piiMatches();
+
+        @JsonProperty("granite_guardian")
+        @JsonFormat(with = JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
+        abstract List<ModerationResult> graniteGuardianMatches();
+    }
 
     public abstract static class ChatModerationMixin {
 
