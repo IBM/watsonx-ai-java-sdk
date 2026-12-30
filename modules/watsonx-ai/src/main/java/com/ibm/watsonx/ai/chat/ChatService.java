@@ -17,10 +17,8 @@ import com.ibm.watsonx.ai.chat.interceptor.MessageInterceptor;
 import com.ibm.watsonx.ai.chat.interceptor.PartialResponseInterceptor;
 import com.ibm.watsonx.ai.chat.interceptor.ToolInterceptor;
 import com.ibm.watsonx.ai.chat.internal.ChatUtility;
-import com.ibm.watsonx.ai.chat.model.BaseChatParameters.ToolChoiceOption;
 import com.ibm.watsonx.ai.chat.model.ChatMessage;
 import com.ibm.watsonx.ai.chat.model.ChatParameters;
-import com.ibm.watsonx.ai.chat.model.FinishReason;
 import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
 import com.ibm.watsonx.ai.chat.model.Tool;
@@ -70,6 +68,9 @@ public class ChatService extends CryptoService implements ChatProvider<ChatReque
         var defaultParametersBuilder = nonNull(builder.defaultParameters)
             ? builder.defaultParameters.toBuilder()
             : ChatParameters.builder();
+
+        if (nonNull(crypto))
+            defaultParametersBuilder.crypto(crypto);
 
         defaultParameters = defaultParametersBuilder.modelId(modelId)
             .projectId(projectId)
@@ -125,17 +126,7 @@ public class ChatService extends CryptoService implements ChatProvider<ChatReque
                 .build();
         }
 
-        var chatResponseBuilder = chatResponse.toBuilder();
-
-        // For certain models, watsonx.ai does not return FinishReason.TOOL_CHOICE when ToolChoiceOption.REQUIRED is set
-        if (ToolChoiceOption.REQUIRED.value().equals(textChatRequest.toolChoiceOption()))
-            chatResponseBuilder.choices(
-                chatResponse.choices().stream()
-                    .map(resultChoice -> resultChoice.withFinishReason(FinishReason.TOOL_CALLS))
-                    .toList()
-            );
-
-        return chatResponseBuilder.extractionTags(extractionTags).build();
+        return ChatUtility.completeTextChatResponse(chatResponse, textChatRequest.toolChoiceOption(), extractionTags);
     }
 
     /**

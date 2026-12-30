@@ -11,9 +11,13 @@ import static java.util.Objects.requireNonNullElse;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import com.ibm.watsonx.ai.chat.ChatRequest;
+import com.ibm.watsonx.ai.chat.TextChatResponse;
+import com.ibm.watsonx.ai.chat.model.BaseChatParameters.ToolChoiceOption;
 import com.ibm.watsonx.ai.chat.model.ChatParameters;
 import com.ibm.watsonx.ai.chat.model.ControlMessage;
 import com.ibm.watsonx.ai.chat.model.DeveloperMessage;
+import com.ibm.watsonx.ai.chat.model.ExtractionTags;
+import com.ibm.watsonx.ai.chat.model.FinishReason;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
 
 public class ChatUtility {
@@ -93,5 +97,15 @@ public class ChatUtility {
             .moderations(chatRequest.moderations())
             .crypto(getOrDefault(parameters.crypto(), defaultParameters.crypto()))
             .build();
+    }
+
+    /**
+     * Applies extraction tags and the compatibility fallback for models that omit the tool call finish reason.
+     */
+    public static TextChatResponse completeTextChatResponse(TextChatResponse response, String toolChoiceOption, ExtractionTags extractionTags) {
+        var builder = response.toBuilder().extractionTags(extractionTags);
+        if (ToolChoiceOption.REQUIRED.value().equals(toolChoiceOption) && nonNull(response.choices()))
+            builder.choices(response.choices().stream().map(choice -> choice.withFinishReason(FinishReason.TOOL_CALLS)).toList());
+        return builder.build();
     }
 }
