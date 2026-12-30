@@ -58,7 +58,7 @@ public final class TextGenerationParameters extends WatsonxModelParameters {
     private final Integer truncateInputTokens;
     private final ReturnOptions returnOptions;
     private final Boolean includeStopSequence;
-    private Map<String, String> promptVariables;
+    private final Map<String, String> promptVariables;
 
     private TextGenerationParameters(Builder builder) {
         super(builder);
@@ -214,10 +214,6 @@ public final class TextGenerationParameters extends WatsonxModelParameters {
         return promptVariables;
     }
 
-    void setPromptVariables(Map<String, String> promptVariables) {
-        this.promptVariables = isNull(promptVariables) ? null : Collections.unmodifiableMap(new LinkedHashMap<>(promptVariables));
-    }
-
     /**
      * Creates a new {@link Builder} instance initialized with all the current {@link TextGenerationParameters} values, except for {@code modelId},
      * {@code projectId}, {@code spaceId}, and {@code transactionId}.
@@ -225,12 +221,16 @@ public final class TextGenerationParameters extends WatsonxModelParameters {
      * @return a {@link TextGenerationParameters} pre-populated with the current object's values, excluding any fields that must be omitted.
      */
     public TextGenerationParameters toSanitized() {
+        return toSanitized(true);
+    }
+
+    TextGenerationParameters toSanitized(boolean includePromptVariables) {
         var builder = new Builder()
             .decodingMethod(decodingMethod)
             .includeStopSequence(includeStopSequence)
             .maxNewTokens(maxNewTokens)
             .minNewTokens(minNewTokens)
-            .promptVariables(promptVariables)
+            .promptVariables(includePromptVariables ? promptVariables : null)
             .randomSeed(randomSeed)
             .repetitionPenalty(repetitionPenalty)
             .returnOptions(returnOptions)
