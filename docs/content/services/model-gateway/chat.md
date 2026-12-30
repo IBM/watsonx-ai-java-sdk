@@ -200,6 +200,8 @@ CompletableFuture<ChatResponse> future = service.chatStreaming(
 future.join();
 ```
 
+The overloads that accept consumers complete the returned future exceptionally when the stream reports an error.
+
 ### Streaming with ChatHandler
 
 ```java

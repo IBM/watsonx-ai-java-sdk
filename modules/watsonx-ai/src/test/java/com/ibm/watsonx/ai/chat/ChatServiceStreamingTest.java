@@ -176,6 +176,24 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_fail_consumer_stream_when_sse_error_contains_details(boolean withThinkingConsumer) {
+        var service = structuredSseErrorService();
+        var partial = new StringBuilder();
+        var response = withThinkingConsumer
+            ? service.chatStreaming("Hi", partial::append, ignored -> {})
+            : service.chatStreaming("Hi", partial::append);
+
+        try {
+            var failure = assertThrows(ExecutionException.class, () -> response.get(5, TimeUnit.SECONDS));
+            assertStructuredSseError(failure.getCause());
+            assertEquals("Partial answer", partial.toString());
+        } finally {
+            response.cancel(true);
+        }
+    }
+
     @Test
     void should_preserve_partial_response_after_structured_sse_error_by_default() {
         var callbackError = new AtomicReference<Throwable>();
