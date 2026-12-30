@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.ServiceConfigurationError;
@@ -67,6 +68,24 @@ public class JsonProviderLoadingTest {
         assertTrue(ex.getMessage().contains("watsonx-ai-jackson2"));
         assertTrue(ex.getMessage().contains("watsonx-ai-jackson3"));
         assertTrue(ex.getMessage().contains("META-INF/services/com.ibm.watsonx.ai.core.spi.json.JsonProvider"));
+    }
+
+    @Test
+    void json_should_fail_class_initialization_when_no_provider_is_found_and_stay_unusable() throws Exception {
+        var location = Json.class.getProtectionDomain().getCodeSource().getLocation();
+        var contextClassLoader = Thread.currentThread().getContextClassLoader();
+
+        try (var isolated = new URLClassLoader(new URL[] { location }, seesNothing())) {
+            Thread.currentThread().setContextClassLoader(seesNothing());
+
+            var initialization = assertThrows(ExceptionInInitializerError.class, () -> Class.forName(Json.class.getName(), true, isolated));
+            var cause = assertInstanceOf(IllegalStateException.class, initialization.getCause());
+            assertTrue(cause.getMessage().startsWith("No JsonProvider found"));
+
+            assertThrows(NoClassDefFoundError.class, () -> Class.forName(Json.class.getName(), true, isolated));
+        } finally {
+            Thread.currentThread().setContextClassLoader(contextClassLoader);
+        }
     }
 
     @Test

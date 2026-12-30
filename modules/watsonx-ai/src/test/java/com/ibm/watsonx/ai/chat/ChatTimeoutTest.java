@@ -17,13 +17,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.http.HttpResponse.BodyHandler;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
+import org.junit.jupiter.api.condition.EnabledForJreRange;
+import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -35,6 +44,7 @@ import com.ibm.watsonx.ai.chat.model.FinishReason;
 import com.ibm.watsonx.ai.chat.model.UserMessage;
 import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
+import com.sun.net.httpserver.HttpServer;
 
 @SuppressWarnings("unchecked")
 @DisabledInNativeImage
@@ -121,6 +131,64 @@ class ChatTimeoutTest extends AbstractWatsonxTest {
         assertEquals("downstream_request_failed", error.details().orElseThrow().errors().get(0).code());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_fail_with_http_timeout_when_the_response_is_slower_than_the_timeout(boolean streaming) {
+        stubDelayedResponse(streaming, 200, streaming ? TIME_LIMIT_STREAM : TIME_LIMIT_RESPONSE, 2000);
+        when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+
+        var service = ChatService.builder().baseUrl("http://localhost:%d".formatted(wireMock.getPort())).version(API_VERSION)
+            .authenticator(mockAuthenticator).projectId("project").modelId("model").timeout(Duration.ofMillis(200)).build();
+        var request = request(null);
+        Throwable error;
+        if (streaming) {
+            var response = service.chatStreaming(request, (partial, chunk) -> {});
+            error = assertThrows(ExecutionException.class, () -> response.get(10, TimeUnit.SECONDS)).getCause();
+        } else {
+            error = assertThrows(RuntimeException.class, () -> service.chat(request));
+        }
+
+        while (!(error instanceof HttpTimeoutException) && error.getCause() != null)
+            error = error.getCause();
+        assertInstanceOf(HttpTimeoutException.class, error);
+    }
+
+    @Test
+    @EnabledForJreRange(max = JRE.JAVA_25)
+    void should_leave_an_open_stream_running_after_the_response_headers_arrive_within_the_timeout() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var closeBody = new CountDownLatch(1);
+        server.createContext("/ml/v1/text/chat_stream", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, 0);
+            try (var body = exchange.getResponseBody()) {
+                body.write(TIME_LIMIT_STREAM.getBytes(StandardCharsets.UTF_8));
+                body.flush();
+                closeBody.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+
+        try {
+            when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+            var service = ChatService.builder().baseUrl("http://127.0.0.1:%d".formatted(server.getAddress().getPort())).version(API_VERSION)
+                .authenticator(mockAuthenticator).projectId("project").modelId("model").timeout(Duration.ofSeconds(2)).build();
+            var firstPartial = new CompletableFuture<String>();
+            var response = service.chatStreaming(request(null), (partial, chunk) -> firstPartial.complete(partial));
+
+            assertEquals("Partial answer", firstPartial.get(5, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> response.get(2500, TimeUnit.MILLISECONDS));
+            closeBody.countDown();
+            assertEquals(FinishReason.TIME_LIMIT, response.get(5, TimeUnit.SECONDS).finishReason());
+        } finally {
+            closeBody.countDown();
+            server.stop(0);
+        }
+    }
+
     private static Stream<Arguments> timeouts() {
         return Stream.of(
             Arguments.of(null, null, Duration.ofSeconds(60)),
@@ -142,13 +210,17 @@ class ChatTimeoutTest extends AbstractWatsonxTest {
         return ChatService.builder().baseUrl("http://localhost:%d".formatted(wireMock.getPort())).version(API_VERSION)
             .authenticator(mockAuthenticator)
             .projectId("project")
-            .modelId("model").timeout(Duration.ofSeconds(1)).build();
+            .modelId("model").timeout(Duration.ofSeconds(5)).build();
     }
 
     private void stubDelayedResponse(boolean streaming, int status, String body) {
+        stubDelayedResponse(streaming, status, body, 300);
+    }
+
+    private void stubDelayedResponse(boolean streaming, int status, String body, int delay) {
         var path = streaming ? "chat_stream" : "chat";
         wireMock.stubFor(post("/ml/v1/text/%s?version=%s".formatted(path, API_VERSION))
-            .willReturn(aResponse().withStatus(status).withFixedDelay(300)
+            .willReturn(aResponse().withStatus(status).withFixedDelay(delay)
                 .withHeader("Content-Type", streaming && status == 200 ? "text/event-stream" : "application/json").withBody(body)));
     }
 

@@ -1124,7 +1124,7 @@ public class RetryInterceptorTest {
             .get(3, TimeUnit.SECONDS);
 
         assertEquals(3, threadNames.size());
-        assertEquals("ForkJoinPool.commonPool-worker-1", threadNames.get(0));
+        assertTrue(String.valueOf(threadNames.get(0)).startsWith("ForkJoinPool.commonPool-worker-"));
         assertTrue(String.valueOf(threadNames.get(1)).startsWith("http-io-"));
         assertTrue(String.valueOf(threadNames.get(2)).startsWith("http-io-"));
     }

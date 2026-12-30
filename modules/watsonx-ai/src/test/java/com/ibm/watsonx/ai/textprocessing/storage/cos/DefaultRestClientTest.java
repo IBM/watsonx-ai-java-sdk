@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +83,21 @@ class DefaultRestClientTest extends AbstractWatsonxTest {
         when(mockSecureHttpClient.send(any(), any())).thenAnswer(invocation -> {
             verify(input).close();
             assertEquals(CONTENT, Files.readString(stagedFile()));
+            return mockHttpResponse;
+        });
+
+        assertTrue(client.upload("request", input, "document.pdf"));
+
+        assertNoTemporaryFiles();
+    }
+
+    @Test
+    void should_stage_input_in_a_file_readable_only_by_the_owner() throws Exception {
+        assumeTrue(uploadDirectory.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        var input = new ByteArrayInputStream(CONTENT.getBytes(StandardCharsets.UTF_8));
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockSecureHttpClient.send(any(), any())).thenAnswer(invocation -> {
+            assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(stagedFile()));
             return mockHttpResponse;
         });
 
