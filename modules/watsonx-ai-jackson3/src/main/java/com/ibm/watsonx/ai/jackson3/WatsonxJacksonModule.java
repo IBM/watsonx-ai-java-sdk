@@ -1115,9 +1115,6 @@ public class WatsonxJacksonModule extends SimpleModule {
         @JsonProperty("max_completion_tokens")
         abstract Integer maxCompletionTokens();
 
-        @JsonProperty("max_tokens")
-        abstract Integer maxTokens();
-
         @JsonProperty("n")
         abstract Integer n();
 
@@ -1177,7 +1174,10 @@ public class WatsonxJacksonModule extends SimpleModule {
     }
 
     @JsonPOJOBuilder(withPrefix = "")
-    public abstract static class ModelGatewayTextChatRequestBuilderMixin {}
+    public abstract static class ModelGatewayTextChatRequestBuilderMixin {
+        @JsonProperty("max_tokens")
+        abstract void legacyMaxTokens(Integer maxTokens);
+    }
 
     public abstract static class ModelGatewayPredictionMixin {
         @JsonCreator

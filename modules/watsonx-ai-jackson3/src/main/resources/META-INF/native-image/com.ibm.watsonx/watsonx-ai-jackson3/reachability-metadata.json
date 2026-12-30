@@ -2485,10 +2485,6 @@
           "parameterTypes": []
         },
         {
-          "name": "maxTokens",
-          "parameterTypes": []
-        },
-        {
           "name": "messages",
           "parameterTypes": []
         },
@@ -2592,6 +2588,12 @@
         {
           "name": "build",
           "parameterTypes": []
+        },
+        {
+          "name": "legacyMaxTokens",
+          "parameterTypes": [
+            "java.lang.Integer"
+          ]
         },
         {
           "name": "maxCompletionTokens",

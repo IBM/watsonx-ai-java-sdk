@@ -84,7 +84,6 @@ public class ModelGatewayChatParametersTest {
             .store(true)
             .streamOptions(streamOptions)
             .router(router)
-            .maxTokens(256)
             .user("user-1")
             .build();
 
@@ -116,7 +115,6 @@ public class ModelGatewayChatParametersTest {
         assertEquals(true, params.store());
         assertEquals(streamOptions, params.streamOptions());
         assertEquals(router, params.router());
-        assertEquals(256, params.maxTokens());
         assertEquals("user-1", params.user());
 
         // toBuilder() must reproduce the same view.
@@ -130,7 +128,6 @@ public class ModelGatewayChatParametersTest {
         assertEquals(params.prediction(), copy.prediction());
         assertEquals(params.router(), copy.router());
         assertEquals(params.streamOptions(), copy.streamOptions());
-        assertEquals(params.maxTokens(), copy.maxTokens());
         assertEquals(params.user(), copy.user());
         assertEquals("get_weather", ((Map<?, ?>) copy.toolChoice().get("function")).get("name"));
         assertEquals(params.responseFormat(), copy.responseFormat());
@@ -149,7 +146,6 @@ public class ModelGatewayChatParametersTest {
         assertNull(params.store());
         assertNull(params.streamOptions());
         assertNull(params.router());
-        assertNull(params.maxTokens());
         assertNull(params.user());
     }
 

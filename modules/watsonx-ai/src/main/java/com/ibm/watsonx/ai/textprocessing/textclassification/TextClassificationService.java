@@ -850,18 +850,6 @@ public class TextClassificationService extends ScopedService {
         }
 
         /**
-         * Specifies the Cloud Object Storage connection and bucket where the input files are stored.
-         *
-         * @param connectionId The id of the COS connection asset.
-         * @param bucket The name of the bucket containing the input documents.
-         * @deprecated Use {@link #documentReference(CosReference)} with {@link CosReference#of(String, String)} instead.
-         */
-        @Deprecated
-        public Builder documentReference(String connectionId, String bucket) {
-            return documentReference(CosReference.of(connectionId, bucket));
-        }
-
-        /**
          * Specifies a {@link ProjectService} to use for resolving the COS bucket and endpoint URL when a {@link ContainerReference} is configured.
          * <p>
          * When not set, the service attempts to resolve the project storage automatically from the {@code baseUrl} if it matches a known
