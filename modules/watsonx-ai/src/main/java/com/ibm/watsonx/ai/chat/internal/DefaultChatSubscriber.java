@@ -8,11 +8,11 @@ import static java.util.Objects.nonNull;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.Flow.Subscription;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.SseEventProcessor;
 import com.ibm.watsonx.ai.chat.decorator.ChatHandlerDecorator;
@@ -26,11 +26,10 @@ import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
  */
 public class DefaultChatSubscriber extends ChatSubscriber {
 
-    /**
-     * Guards the terminal error path so that a single streaming failure is reported to the handler exactly once, even when both the reactive
-     * {@code onError} signal and the HTTP send future report the same underlying error.
-     */
-    private final AtomicBoolean errorReported = new AtomicBoolean(false);
+    /** Arbitrates completion between EOF and transport failures. */
+    private final AtomicBoolean terminalSignalReceived = new AtomicBoolean();
+
+    private final CompletableFuture<Void> transportStopRequested = new CompletableFuture<>();
 
     /**
      * The same handler as {@link #handler}, typed to expose callback cancellation and {@code awaitCallbacks}.
@@ -60,8 +59,11 @@ public class DefaultChatSubscriber extends ChatSubscriber {
      */
     public void cancelStream() {
         decorator.cancel();
+        cancelSubscription();
+    }
 
-        var subscription = subscriptionRef.get();
+    private void cancelSubscription() {
+        var subscription = subscriptionRef.getAndSet(null);
         if (nonNull(subscription))
             subscription.cancel();
     }
@@ -120,18 +122,16 @@ public class DefaultChatSubscriber extends ChatSubscriber {
     public Flow.Subscriber<String> asFlowSubscriber(
         CompletableFuture<ChatResponse> response,
         boolean continueOnError) {
-
         return new Flow.Subscriber<String>() {
             private Flow.Subscription subscription;
-            private volatile boolean continueProcessing = true;
 
             @Override
             public void onSubscribe(Subscription subscription) {
                 this.subscription = subscription;
                 subscriptionRef.set(subscription);
 
-                if (isCancelled()) {
-                    subscription.cancel();
+                if (isCancelled() || terminalSignalReceived.get()) {
+                    cancelSubscription();
                     return;
                 }
 
@@ -140,63 +140,97 @@ public class DefaultChatSubscriber extends ChatSubscriber {
 
             @Override
             public void onNext(String partialMessage) {
-
-                if (isCancelled()) {
-                    subscription.cancel();
+                if (isCancelled() || terminalSignalReceived.get())
                     return;
-                }
 
                 try {
-
                     DefaultChatSubscriber.this.onNext(partialMessage);
-
                 } catch (RuntimeException e) {
-
-                    continueProcessing = continueOnError;
-                    Throwable cause = (e instanceof CompletionException && e.getCause() != null) ? e.getCause() : e;
-
-                    if (continueProcessing) {
+                    if (continueOnError) {
                         // Non-terminal error: report it and keep streaming (multiple errors may be reported).
-                        DefaultChatSubscriber.this.onError(cause);
-                    } else if (markErrorReported()) {
-                        // Terminal error: report once and fail the response.
-                        DefaultChatSubscriber.this.onError(cause).whenComplete((v, err) -> response.completeExceptionally(cause));
+                        DefaultChatSubscriber.this.onError(unwrap(e));
+                    } else if (beginTermination()) {
+                        stopTransport();
+                        reportAndFail(response, e);
                     }
-
                 } finally {
-                    if (continueProcessing && !isCancelled())
+                    if (!terminalSignalReceived.get() && !isCancelled())
                         subscription.request(1);
-                    else {
-                        subscription.cancel();
-                    }
                 }
             }
 
             @Override
             public void onError(Throwable throwable) {
-
-                if (isCancelled())
-                    return;
-
-                Throwable t = (throwable instanceof CompletionException && throwable.getCause() != null) ? throwable.getCause() : throwable;
-                if (markErrorReported())
-                    DefaultChatSubscriber.this.onError(t);
-                response.completeExceptionally(t);
+                if (beginTermination())
+                    reportAndFail(response, throwable);
             }
 
             @Override
             public void onComplete() {
-                DefaultChatSubscriber.this.onComplete()
-                    .whenComplete((chatResponse, error) -> {
-                        if (nonNull(error)) {
-                            Throwable t = (error instanceof CompletionException && error.getCause() != null) ? error.getCause() : error;
-                            DefaultChatSubscriber.this.onError(t);
-                            response.completeExceptionally(t);
-                        } else
+                if (!beginTermination())
+                    return;
+
+                try {
+                    DefaultChatSubscriber.this.onComplete().whenComplete((chatResponse, error) -> {
+                        if (nonNull(error))
+                            reportAndFail(response, error);
+                        else
                             response.complete(chatResponse);
                     });
+                } catch (RuntimeException error) {
+                    reportAndFail(response, error);
+                }
             }
         };
+    }
+
+    /**
+     * Connects the HTTP send future so that it is cancelled when the stream stops early and its failure completes the response.
+     *
+     * @param httpFuture the future returned by the HTTP client
+     * @param response the future returned to the caller
+     */
+    public void attach(CompletableFuture<?> httpFuture, CompletableFuture<ChatResponse> response) {
+        onTransportStop(() -> httpFuture.cancel(true));
+        httpFuture.exceptionally(error -> {
+            onTransportError(error, response);
+            return null;
+        });
+    }
+
+    /**
+     * Registers a cancellation action for the HTTP exchange when the stream ends before its body does.
+     */
+    public void onTransportStop(Runnable action) {
+        transportStopRequested.thenRun(action);
+    }
+
+    /**
+     * Delivers a failure from the HTTP send future if the subscriber has not already selected a terminal outcome.
+     */
+    public void onTransportError(Throwable error, CompletableFuture<ChatResponse> response) {
+        if (beginTermination())
+            reportAndFail(response, error);
+    }
+
+    private boolean beginTermination() {
+        return !isCancelled() && terminalSignalReceived.compareAndSet(false, true);
+    }
+
+    private void stopTransport() {
+        cancelSubscription();
+        transportStopRequested.complete(null);
+    }
+
+    private void reportAndFail(CompletableFuture<ChatResponse> response, Throwable error) {
+        var cause = unwrap(error);
+        onError(cause).whenComplete((ignored, callbackError) -> response.completeExceptionally(cause));
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        while ((error instanceof CompletionException || error instanceof ExecutionException) && nonNull(error.getCause()))
+            error = error.getCause();
+        return error;
     }
 
     /**
@@ -214,16 +248,4 @@ public class DefaultChatSubscriber extends ChatSubscriber {
         return decorator.awaitCallbacks();
     }
 
-    /**
-     * Atomically marks that a terminal error is being reported to the handler.
-     * <p>
-     * The chat stream can surface the same transport failure through two independent channels (the reactive {@code onError} callback and the failed
-     * HTTP send future). This method lets the first caller win so that {@link ChatHandler#onError(Throwable)} is invoked only once.
-     *
-     * @return {@code true} if the caller is the first to report a terminal error and should therefore notify the handler; {@code false} if a terminal
-     *         error has already been reported
-     */
-    public boolean markErrorReported() {
-        return errorReported.compareAndSet(false, true);
-    }
 }

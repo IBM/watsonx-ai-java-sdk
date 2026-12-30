@@ -8,9 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,6 +30,45 @@ import com.ibm.watsonx.ai.chat.model.UserMessage;
 import com.ibm.watsonx.ai.core.Json;
 
 class DefaultChatSubscriberTest {
+
+    @Test
+    void should_preserve_a_terminal_sse_error_when_stopping_the_transport() {
+        var errors = new ArrayList<Throwable>();
+        var handler = new ChatHandlerDecorator<ChatRequest>(new ChatHandler() {
+            @Override
+            public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {}
+
+            @Override
+            public void onError(Throwable error) {
+                errors.add(error);
+            }
+        }, null, null, null, null);
+        var subscriber = new DefaultChatSubscriber(new SseEventProcessor(List.of(), null, TextChatResponse::builder), handler);
+        var future = new CompletableFuture<ChatResponse>();
+        var stream = subscriber.asFlowSubscriber(future, false);
+        var subscriptionCancellations = new AtomicInteger();
+        subscriber.onTransportStop(() -> subscriber.onTransportError(new CancellationException(), future));
+        stream.onSubscribe(new Flow.Subscription() {
+            @Override
+            public void request(long n) {}
+
+            @Override
+            public void cancel() {
+                subscriptionCancellations.incrementAndGet();
+            }
+        });
+
+        stream.onNext("event: error");
+        stream.onNext("data: generation failed");
+        stream.onNext("data: {\"choices\":[]}");
+        stream.onComplete();
+
+        var failure = assertThrows(ExecutionException.class, () -> future.get(5, TimeUnit.SECONDS)).getCause();
+        assertEquals("generation failed", failure.getMessage());
+        assertEquals(List.of(failure), errors);
+        assertEquals(1, subscriptionCancellations.get());
+        assertFalse(future.isCancelled());
+    }
 
     @Test
     void should_preserve_pending_tools_when_another_choice_completes() throws Exception {

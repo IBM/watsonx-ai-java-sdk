@@ -250,19 +250,11 @@ final class DefaultRestClient extends DeploymentRestClient {
                 new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel))
             : BodySubscribers.fromLineSubscriber(subscriber));
 
-        httpFuture
-            .thenAccept(r -> {})
-            .exceptionally(t -> {
-                if (chatSubscriber.isCancelled())
-                    return null;
-
-                Throwable cause = nonNull(t.getCause()) ? t.getCause() : t;
-                if (chatSubscriber.markErrorReported())
-                    chatSubscriber.onError(cause).whenComplete((ignored, error) -> response.completeExceptionally(cause));
-                else
-                    response.completeExceptionally(cause);
-                return null;
-            });
+        chatSubscriber.onTransportStop(() -> httpFuture.cancel(true));
+        httpFuture.exceptionally(error -> {
+            chatSubscriber.onTransportError(error, response);
+            return null;
+        });
 
         response.onCancellation(() -> {
             try {
