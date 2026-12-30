@@ -160,7 +160,7 @@ public class ModelGatewayChatRoundTripTest {
     }
 
     @Test
-    void should_serialize_the_text_chat_request_with_every_gateway_property() {
+    void should_round_trip_the_text_chat_request_with_every_gateway_property() {
 
         var EXPECTED = """
             {
@@ -231,6 +231,7 @@ public class ModelGatewayChatRoundTripTest {
         assertFalse(json.contains("timeLimit"));
         assertFalse(json.contains("\"max_tokens\""));
         assertFalse(json.contains("maxTokens"));
+        assertEquals(request, Json.fromJson(json, ModelGatewayTextChatRequest.class));
     }
 
     @Test
@@ -257,13 +258,22 @@ public class ModelGatewayChatRoundTripTest {
     @Test
     void should_read_legacy_max_tokens_and_serialize_the_canonical_property() {
         var request = Json.fromJson("""
-            {"model": "gpt-4o", "max_tokens": 128}
+            {
+              "model": "gpt-4o",
+              "messages": [{"role": "user", "content": [{"type": "text", "text": "Hello there"}]}],
+              "max_tokens": 128
+            }
             """, ModelGatewayTextChatRequest.class);
 
         assertEquals(128, request.maxCompletionTokens());
+        assertEquals(List.of(UserMessage.text("Hello there")), request.messages());
         var json = Json.toJson(request);
         JSONAssert.assertEquals("""
-            {"model": "gpt-4o", "max_completion_tokens": 128}
+            {
+              "model": "gpt-4o",
+              "messages": [{"role": "user", "content": [{"type": "text", "text": "Hello there"}]}],
+              "max_completion_tokens": 128
+            }
             """, json, true);
         assertEquals(request, Json.fromJson(json, ModelGatewayTextChatRequest.class));
     }

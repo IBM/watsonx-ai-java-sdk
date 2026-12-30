@@ -74,6 +74,36 @@
       ]
     },
     {
+      "type": "com.fasterxml.jackson.annotation.JsonSubTypes"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonSubTypes$Type"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonSubTypes$Type[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonTypeInfo"
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonTypeInfo$As",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.fasterxml.jackson.annotation.JsonTypeInfo$Id",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.fasterxml.jackson.annotation.OptBoolean",
       "methods": [
         {
@@ -946,6 +976,46 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.chat.model.Audio",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "data",
+          "parameterTypes": []
+        },
+        {
+          "name": "format",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.AudioContent",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "com.ibm.watsonx.ai.chat.model.Audio"
+          ]
+        },
+        {
+          "name": "inputAudio",
+          "parameterTypes": []
+        },
+        {
+          "name": "type",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.ibm.watsonx.ai.chat.model.BaseChatParameters$JsonSchemaObject"
     },
     {
@@ -972,6 +1042,56 @@
         },
         {
           "name": "totalTokens",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.ControlMessage",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "content",
+          "parameterTypes": []
+        },
+        {
+          "name": "name",
+          "parameterTypes": []
+        },
+        {
+          "name": "role",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.DeveloperMessage",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "content",
+          "parameterTypes": []
+        },
+        {
+          "name": "name",
+          "parameterTypes": []
+        },
+        {
+          "name": "role",
           "parameterTypes": []
         }
       ]
@@ -1060,6 +1180,46 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.chat.model.Image",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "detail",
+          "parameterTypes": []
+        },
+        {
+          "name": "url",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.ImageContent",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "com.ibm.watsonx.ai.chat.model.Image"
+          ]
+        },
+        {
+          "name": "imageUrl",
+          "parameterTypes": []
+        },
+        {
+          "name": "type",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.ibm.watsonx.ai.chat.model.PartialChatResponse",
       "methods": [
         {
@@ -1134,6 +1294,14 @@
     {
       "type": "com.ibm.watsonx.ai.chat.model.SystemMessage",
       "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
         {
           "name": "content",
           "parameterTypes": []
@@ -1333,6 +1501,12 @@
           ]
         },
         {
+          "name": "messages",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
           "name": "modelId",
           "parameterTypes": [
             "java.lang.String"
@@ -1428,6 +1602,13 @@
       "type": "com.ibm.watsonx.ai.chat.model.TextContent",
       "methods": [
         {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
           "name": "text",
           "parameterTypes": []
         },
@@ -1522,11 +1703,44 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.chat.model.ToolMessage",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "content",
+          "parameterTypes": []
+        },
+        {
+          "name": "role",
+          "parameterTypes": []
+        },
+        {
+          "name": "toolCallId",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.ibm.watsonx.ai.chat.model.UserContent"
     },
     {
       "type": "com.ibm.watsonx.ai.chat.model.UserMessage",
       "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.util.List",
+            "java.lang.String"
+          ]
+        },
         {
           "name": "content",
           "parameterTypes": []
@@ -1537,6 +1751,41 @@
         },
         {
           "name": "role",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.Video",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "url",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.VideoContent",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "com.ibm.watsonx.ai.chat.model.Video"
+          ]
+        },
+        {
+          "name": "type",
+          "parameterTypes": []
+        },
+        {
+          "name": "videoUrl",
           "parameterTypes": []
         }
       ]
@@ -3418,13 +3667,37 @@
           "parameterTypes": []
         },
         {
+          "name": "audio",
+          "parameterTypes": [
+            "java.util.Map"
+          ]
+        },
+        {
           "name": "build",
           "parameterTypes": []
+        },
+        {
+          "name": "frequencyPenalty",
+          "parameterTypes": [
+            "java.lang.Double"
+          ]
         },
         {
           "name": "legacyMaxTokens",
           "parameterTypes": [
             "java.lang.Integer"
+          ]
+        },
+        {
+          "name": "logitBias",
+          "parameterTypes": [
+            "java.util.Map"
+          ]
+        },
+        {
+          "name": "logprobs",
+          "parameterTypes": [
+            "java.lang.Boolean"
           ]
         },
         {
@@ -3434,15 +3707,51 @@
           ]
         },
         {
+          "name": "messages",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "metadata",
+          "parameterTypes": [
+            "java.util.Map"
+          ]
+        },
+        {
+          "name": "modalities",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
           "name": "model",
           "parameterTypes": [
             "java.lang.String"
           ]
         },
         {
+          "name": "n",
+          "parameterTypes": [
+            "java.lang.Integer"
+          ]
+        },
+        {
+          "name": "parallelToolCalls",
+          "parameterTypes": [
+            "java.lang.Boolean"
+          ]
+        },
+        {
           "name": "prediction",
           "parameterTypes": [
             "com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatParameters$Prediction"
+          ]
+        },
+        {
+          "name": "presencePenalty",
+          "parameterTypes": [
+            "java.lang.Double"
           ]
         },
         {
@@ -3464,9 +3773,21 @@
           ]
         },
         {
+          "name": "seed",
+          "parameterTypes": [
+            "java.lang.Integer"
+          ]
+        },
+        {
           "name": "serviceTier",
           "parameterTypes": [
             "java.lang.String"
+          ]
+        },
+        {
+          "name": "stop",
+          "parameterTypes": [
+            "java.util.List"
           ]
         },
         {
@@ -3497,6 +3818,24 @@
           "name": "toolChoice",
           "parameterTypes": [
             "java.lang.Object"
+          ]
+        },
+        {
+          "name": "tools",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "topLogprobs",
+          "parameterTypes": [
+            "java.lang.Integer"
+          ]
+        },
+        {
+          "name": "topP",
+          "parameterTypes": [
+            "java.lang.Double"
           ]
         },
         {
@@ -3828,6 +4167,9 @@
       "type": "com.ibm.watsonx.ai.jackson2.WatsonxJacksonModule$BatchCreateRequestMixin"
     },
     {
+      "type": "com.ibm.watsonx.ai.jackson2.WatsonxJacksonModule$ChatMessageMixin"
+    },
+    {
       "type": "com.ibm.watsonx.ai.jackson2.WatsonxJacksonModule$ChatModerationMixin"
     },
     {
@@ -4033,6 +4375,9 @@
     },
     {
       "type": "com.ibm.watsonx.ai.jackson2.WatsonxJacksonModule$ToolArgumentsMixin"
+    },
+    {
+      "type": "com.ibm.watsonx.ai.jackson2.WatsonxJacksonModule$UserContentMixin"
     },
     {
       "type": "com.ibm.watsonx.ai.jackson2.provider.JacksonProvider",
@@ -6604,6 +6949,61 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.tool.builtin.GoogleSearchTool$GoogleSearchResult",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "description",
+          "parameterTypes": []
+        },
+        {
+          "name": "title",
+          "parameterTypes": []
+        },
+        {
+          "name": "url",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.tool.builtin.TavilySearchTool$TavilySearchResult",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.Double"
+          ]
+        },
+        {
+          "name": "content",
+          "parameterTypes": []
+        },
+        {
+          "name": "score",
+          "parameterTypes": []
+        },
+        {
+          "name": "title",
+          "parameterTypes": []
+        },
+        {
+          "name": "url",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "double"
     },
     {
@@ -8238,6 +8638,9 @@
       "type": "java.util.function.Supplier"
     },
     {
+      "type": "java.util.function.UnaryOperator"
+    },
+    {
       "type": "java.util.logging.ConsoleHandler",
       "methods": [
         {
@@ -8393,6 +8796,9 @@
       "type": "sun.util.logging.resources.logging_en"
     },
     {
+      "type": "sun.util.logging.resources.logging_en_US"
+    },
+    {
       "type": "sun.util.logging.resources.spi.loggingProvider"
     },
     {
@@ -8537,6 +8943,51 @@
       "type": {
         "proxy": [
           "com.fasterxml.jackson.annotation.JsonProperty"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "com.fasterxml.jackson.annotation.JsonSubTypes"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "com.fasterxml.jackson.annotation.JsonSubTypes$Type"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "com.fasterxml.jackson.annotation.JsonTypeInfo"
         ]
       },
       "methods": [
