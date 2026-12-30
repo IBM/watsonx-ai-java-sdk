@@ -102,25 +102,17 @@ final class DefaultRestClient extends ModelGatewayChatRestClient {
                     context.toolInterceptor())
             );
 
-        var subscriber = chatSubscriber.asFlowSubscriber(response, !handler.failOnFirstError());
-        var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> logResponses
-            ? BodySubscribers.fromLineSubscriber(
-                new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel))
-            : BodySubscribers.fromLineSubscriber(subscriber));
+        var subscriber = chatSubscriber.asFlowSubscriber(response, !handler.failOnFirstError(), true);
+        var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> {
+            if (!logResponses)
+                return BodySubscribers.fromLineSubscriber(subscriber);
 
-        httpFuture
-            .thenAccept(r -> {})
-            .exceptionally(t -> {
-                if (chatSubscriber.isCancelled())
-                    return null;
+            var logger = new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel);
+            chatSubscriber.beforeEndMarkerCompletion(logger::flushPendingLog);
+            return BodySubscribers.fromLineSubscriber(logger);
+        });
 
-                Throwable cause = nonNull(t.getCause()) ? t.getCause() : t;
-                if (chatSubscriber.markErrorReported())
-                    chatSubscriber.onError(cause).whenComplete((ignored, error) -> response.completeExceptionally(cause));
-                else
-                    response.completeExceptionally(cause);
-                return null;
-            });
+        chatSubscriber.attach(httpFuture, response);
 
         response.onCancellation(() -> {
             try {

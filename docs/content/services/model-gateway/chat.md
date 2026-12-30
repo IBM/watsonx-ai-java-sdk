@@ -177,6 +177,8 @@ System.out.println(response.toAssistantMessage().content());
 
 ## Streaming
 
+The SDK completes the stream at the `[DONE]` event and closes the HTTP response body.
+
 ### Simple Streaming
 
 ```java

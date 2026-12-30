@@ -82,6 +82,26 @@ public class SseEventProcessorTest {
     }
 
     @Test
+    void should_recognize_the_end_marker_after_an_error_event_without_data() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+        processor.processChunk("""
+            data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[
+              {"index":0,"id":"a","function":{"name":"time","arguments":"{}"}}]}}]}
+            """);
+        processor.processChunk("event: error");
+
+        var error = processor.processChunk("");
+        assertTrue(error.hasError());
+        assertEquals("SSE error event without data", error.error().getMessage());
+
+        var end = processor.processChunk("data: [DONE]");
+        assertTrue(end.endMarker());
+        assertFalse(end.hasError());
+        assertTrue(completedTools(end).isEmpty());
+        assertEquals(FinishReason.ERROR, processor.buildResponse().finishReason());
+    }
+
+    @Test
     void should_not_complete_aborted_tool_calls_on_terminal_chunks_or_fallback_signals() {
         for (var finishReason : List.of("length", "time_limit", "cancelled", "error", "content_filter")) {
             for (var terminalDelta : List.of("{}", "null")) {
@@ -1455,6 +1475,25 @@ public class SseEventProcessorTest {
         assertNotNull(response.detections());
         assertTrue(response.detections().containsKey("input"));
         assertEquals("en_syntax_rbr_pii", response.detections().get("input").get(0).results().get(0).detectorId());
+    }
+
+    @Test
+    void should_flag_the_end_marker_and_complete_pending_tools() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+
+        var content = processor.processChunk("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}");
+        assertFalse(content.endMarker());
+
+        processor.processChunk("""
+            data: {"choices":[{"index":0,"delta":{"tool_calls":[
+              {"index":0,"id":"call-1","type":"function","function":{"name":"time","arguments":"{}"}}]}}]}
+            """);
+        var end = processor.processChunk("data: [DONE]");
+
+        assertTrue(end.endMarker());
+        assertEquals(1, completedTools(end).size());
+        assertTrue(processor.processChunk("data:[DONE]").endMarker());
+        assertTrue(processor.processChunk("data: [DONE] ").endMarker());
     }
 
     private static List<CompletedToolCall> completedTools(ProcessResult result) {

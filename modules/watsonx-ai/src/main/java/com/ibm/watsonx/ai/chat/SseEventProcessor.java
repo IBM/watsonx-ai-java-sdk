@@ -137,11 +137,23 @@ public class SseEventProcessor {
      * @param events list of events generated from this chunk
      * @param hasError true if an error occurred
      * @param error the error that occurred, or null
+     * @param endMarker true if the chunk was the {@code data: [DONE]} end marker
      */
-    public record ProcessResult(List<CallbackEvent> events, boolean hasError, Throwable error) {
+    public record ProcessResult(List<CallbackEvent> events, boolean hasError, Throwable error, boolean endMarker) {
 
         public ProcessResult {
             events = isNull(events) ? null : List.copyOf(events);
+        }
+
+        public ProcessResult(List<CallbackEvent> events, boolean hasError, Throwable error) {
+            this(events, hasError, error, false);
+        }
+
+        /**
+         * Returns a copy of this result flagged as the end marker.
+         */
+        public ProcessResult withEndMarker() {
+            return new ProcessResult(events, hasError, error, true);
         }
 
         /**
@@ -210,7 +222,13 @@ public class SseEventProcessor {
     }
 
     private ProcessResult processMessage(String partialMessage) {
-        if (isNull(partialMessage) || partialMessage.isBlank())
+        if (isNull(partialMessage))
+            return ProcessResult.empty();
+
+        if (partialMessage.isEmpty() && pendingSSEError)
+            return processSseError(partialMessage);
+
+        if (partialMessage.isBlank())
             return ProcessResult.empty();
 
         if (partialMessage.startsWith("event:")) {
@@ -230,17 +248,15 @@ public class SseEventProcessor {
         if (messageData.startsWith(" "))
             messageData = messageData.substring(1);
 
-        if (pendingSSEError) {
-            pendingSSEError = false;
-            return ProcessResult.error(parseSseError(messageData));
-        }
+        if (pendingSSEError)
+            return processSseError(messageData);
 
         if (messageData.isBlank())
             return ProcessResult.empty();
 
         // OpenAI-compatible endpoints (Model Gateway) terminate the stream with a "data: [DONE]" sentinel.
-        if ("[DONE]".equals(messageData))
-            return completePendingToolCalls();
+        if ("[DONE]".equals(messageData.strip()))
+            return completePendingToolCalls().withEndMarker();
 
         var chunk = Json.fromJson(messageData, PartialChatResponse.class);
         var events = new ArrayList<CallbackEvent>();
@@ -296,6 +312,11 @@ public class SseEventProcessor {
             processChoice(choiceChunk, message, events);
         }
         return ProcessResult.events(events);
+    }
+
+    private ProcessResult processSseError(String messageData) {
+        pendingSSEError = false;
+        return ProcessResult.error(parseSseError(messageData));
     }
 
     private RuntimeException parseSseError(String messageData) {
