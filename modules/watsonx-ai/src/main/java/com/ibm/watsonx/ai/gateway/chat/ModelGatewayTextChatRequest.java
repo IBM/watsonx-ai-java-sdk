@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.gateway.chat;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copy;
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copy;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -32,7 +32,6 @@ public final class ModelGatewayTextChatRequest {
     private final Boolean logprobs;
     private final Integer topLogprobs;
     private final Integer maxCompletionTokens;
-    private final Integer maxTokens;
     private final Integer n;
     private final Double presencePenalty;
     private final Integer seed;
@@ -63,7 +62,6 @@ public final class ModelGatewayTextChatRequest {
         logprobs = builder.logprobs;
         topLogprobs = builder.topLogprobs;
         maxCompletionTokens = builder.maxCompletionTokens;
-        maxTokens = builder.maxTokens;
         n = builder.n;
         presencePenalty = builder.presencePenalty;
         seed = builder.seed;
@@ -167,16 +165,6 @@ public final class ModelGatewayTextChatRequest {
      */
     public Integer maxCompletionTokens() {
         return maxCompletionTokens;
-    }
-
-    /**
-     * Returns the legacy max tokens limit.
-     *
-     * @deprecated use {@link #maxCompletionTokens()} instead
-     */
-    @Deprecated
-    public Integer maxTokens() {
-        return maxTokens;
     }
 
     /**
@@ -373,7 +361,7 @@ public final class ModelGatewayTextChatRequest {
         private Boolean logprobs;
         private Integer topLogprobs;
         private Integer maxCompletionTokens;
-        private Integer maxTokens;
+        private boolean maxCompletionTokensSet;
         private Integer n;
         private Double presencePenalty;
         private Integer seed;
@@ -486,18 +474,14 @@ public final class ModelGatewayTextChatRequest {
          */
         public Builder maxCompletionTokens(Integer maxCompletionTokens) {
             this.maxCompletionTokens = maxCompletionTokens;
+            this.maxCompletionTokensSet = true;
             return this;
         }
 
-        /**
-         * Sets the legacy max tokens limit.
-         *
-         * @deprecated use {@link #maxCompletionTokens(Integer)} instead
-         */
-        @Deprecated
-        public Builder maxTokens(Integer maxTokens) {
-            this.maxTokens = maxTokens;
-            return this;
+        // Jackson binds the legacy JSON property here. The canonical property takes precedence in either order.
+        void legacyMaxTokens(Integer maxTokens) {
+            if (!maxCompletionTokensSet)
+                this.maxCompletionTokens = maxTokens;
         }
 
         /**
@@ -731,7 +715,6 @@ public final class ModelGatewayTextChatRequest {
         result = prime * result + ((logprobs == null) ? 0 : logprobs.hashCode());
         result = prime * result + ((topLogprobs == null) ? 0 : topLogprobs.hashCode());
         result = prime * result + ((maxCompletionTokens == null) ? 0 : maxCompletionTokens.hashCode());
-        result = prime * result + ((maxTokens == null) ? 0 : maxTokens.hashCode());
         result = prime * result + ((n == null) ? 0 : n.hashCode());
         result = prime * result + ((presencePenalty == null) ? 0 : presencePenalty.hashCode());
         result = prime * result + ((seed == null) ? 0 : seed.hashCode());
@@ -807,11 +790,6 @@ public final class ModelGatewayTextChatRequest {
             if (other.maxCompletionTokens != null)
                 return false;
         } else if (!maxCompletionTokens.equals(other.maxCompletionTokens))
-            return false;
-        if (maxTokens == null) {
-            if (other.maxTokens != null)
-                return false;
-        } else if (!maxTokens.equals(other.maxTokens))
             return false;
         if (n == null) {
             if (other.n != null)
@@ -915,7 +893,7 @@ public final class ModelGatewayTextChatRequest {
     public String toString() {
         return "ModelGatewayTextChatRequest [model=" + model + ", messages=" + messages + ", tools=" + tools + ", toolChoice=" + toolChoice
             + ", frequencyPenalty=" + frequencyPenalty + ", logitBias=" + logitBias + ", logprobs=" + logprobs + ", topLogprobs=" + topLogprobs
-            + ", maxCompletionTokens=" + maxCompletionTokens + ", maxTokens=" + maxTokens + ", n=" + n + ", presencePenalty=" + presencePenalty
+            + ", maxCompletionTokens=" + maxCompletionTokens + ", n=" + n + ", presencePenalty=" + presencePenalty
             + ", seed=" + seed + ", stop=" + stop + ", temperature=" + temperature + ", topP=" + topP
             + ", responseFormat=" + responseFormat + ", audio=" + audio + ", metadata=" + metadata + ", modalities=" + modalities
             + ", parallelToolCalls=" + parallelToolCalls + ", prediction=" + prediction + ", reasoningEffort=" + reasoningEffort + ", serviceTier="

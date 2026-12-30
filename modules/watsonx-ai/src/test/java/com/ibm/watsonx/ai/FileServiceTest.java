@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -478,6 +480,35 @@ public class FileServiceTest extends AbstractWatsonxTest {
             .withHeader("X-IBM-Project-ID", equalTo(PROJECT_ID))
         );
         JSONAssert.assertEquals(ERROR, watsonxException.getMessage(), true);
+    }
+
+    @Test
+    void should_preserve_interruption_on_every_synchronous_file_operation() throws Exception {
+
+        var path = assertDoesNotThrow(() -> Path.of(ClassLoader.getSystemResource("file_to_upload.jsonl").toURI()));
+        var interruption = new InterruptedException("Request interrupted");
+        when(mockSecureHttpClient.send(any(), any())).thenThrow(interruption);
+        withWatsonxServiceMock(() -> {
+            var fileService = FileService.builder()
+                .baseUrl(CloudRegion.DALLAS)
+                .authenticator(mockAuthenticator)
+                .projectId("project-id")
+                .build();
+
+            for (Runnable operation : List.<Runnable>of(
+                () -> fileService.upload(path),
+                () -> fileService.list(),
+                () -> fileService.retrieve("file-id"),
+                () -> fileService.delete("file-id"))) {
+                try {
+                    var failure = assertThrows(RuntimeException.class, operation::run);
+                    assertSame(interruption, failure.getCause());
+                    assertTrue(Thread.currentThread().isInterrupted());
+                } finally {
+                    Thread.interrupted();
+                }
+            }
+        });
     }
 
     @Test

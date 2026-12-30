@@ -6,7 +6,7 @@ package com.ibm.watsonx.ai.chat;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import java.util.List;
 import java.util.Map;
 import com.ibm.watsonx.ai.chat.exception.ModerationException;

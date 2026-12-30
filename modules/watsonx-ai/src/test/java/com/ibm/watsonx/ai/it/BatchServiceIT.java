@@ -7,7 +7,9 @@ package com.ibm.watsonx.ai.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import com.ibm.watsonx.ai.chat.model.SystemMessage;
 import com.ibm.watsonx.ai.chat.model.UserMessage;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.auth.ibmcloud.IBMCloudAuthenticator;
+import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.file.FileData;
 import com.ibm.watsonx.ai.file.FileService;
 
@@ -58,7 +61,6 @@ public class BatchServiceIT {
     @Test
     void should_submit_a_batch_and_get_results() throws Exception {
 
-        var before = fileService.list().data().size();
         var path = Path.of(ClassLoader.getSystemResource("file_to_upload.jsonl").toURI());
         FileData fileData = fileService.upload(path);
 
@@ -69,8 +71,18 @@ public class BatchServiceIT {
         var batch = batchService.submitAndFetch(request, ChatResponse.class);
         assertEquals(3, batch.size());
         assertNotNull(batch.get(0).response().body().toAssistantMessage().content());
-        var after = fileService.list().data().size();
-        assertEquals(before, after);
+
+        var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        do {
+            try {
+                fileService.retrieve(fileData.id());
+            } catch (WatsonxException failure) {
+                assertEquals(404, failure.statusCode());
+                return;
+            }
+            Thread.sleep(250);
+        } while (System.nanoTime() < deadline);
+        fail("Batch input file was not deleted: " + fileData.id());
     }
 
     @Test

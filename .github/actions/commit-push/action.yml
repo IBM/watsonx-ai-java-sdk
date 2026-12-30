@@ -20,6 +20,8 @@ runs:
         git config user.name "github-actions[bot]"
         git config user.email "github-actions@users.noreply.github.com"
         git add .
-        git commit -m "${{ inputs.commit_message }}" || echo "Nothing to commit"
+        if ! git diff --cached --quiet; then
+          git commit -m "${{ inputs.commit_message }}"
+        fi
         git remote set-url origin https://x-access-token:${{ inputs.token }}@github.com/${{ github.repository }}.git
         git push origin HEAD:${{ inputs.branch }}

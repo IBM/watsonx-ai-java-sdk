@@ -19,6 +19,55 @@ import com.ibm.watsonx.ai.textgeneration.TextGenerationParameters.ReturnOptions;
 public class TextGenerationRoundTripTest {
 
     @Test
+    void should_round_trip_the_text_generation_payload() {
+        var request = new TextRequest("generation-model", null, "project-id", "Example prompt",
+            TextGenerationParameters.builder().maxNewTokens(12).build(), null);
+        var json = Json.toJson(request);
+
+        JSONAssert.assertEquals("""
+            {
+                "model_id": "generation-model",
+                "project_id": "project-id",
+                "input": "Example prompt",
+                "parameters": {"max_new_tokens": 12}
+            }
+            """, json, true);
+        assertEquals(request, Json.fromJson(json, TextRequest.class));
+    }
+
+    @Test
+    void should_round_trip_text_generation_results_with_tokens_and_moderation() {
+        var expected = """
+            {
+                "model_id": "generation-model",
+                "created_at": "2026-12-01T12:00:00Z",
+                "model_version": "1.0.0",
+                "results": [{
+                    "generated_text": "Hello",
+                    "stop_reason": "eos_token",
+                    "generated_token_count": 1,
+                    "input_token_count": 1,
+                    "seed": 42,
+                    "generated_tokens": [{"text": "Hello", "logprob": -0.25, "rank": 1,
+                        "top_tokens": [{"text": "Hello", "logprob": -0.25}]}],
+                    "input_tokens": [{"text": "Greet", "logprob": -0.5, "rank": 1}],
+                    "moderations": {
+                        "hap": {"score": 0.125, "input": false, "position": {"start": 0, "end": 5}, "entity": "example", "word": "Hello"}
+                    }
+                }]
+            }
+            """;
+        var response = Json.fromJson(expected, TextGenerationResponse.class);
+        assertEquals("Hello", response.toText());
+        assertEquals("Hello", response.results().get(0).generatedTokens().get(0).topTokens().get(0).text());
+        assertEquals(5, response.results().get(0).moderations().hap().position().end());
+
+        var json = Json.toJson(response);
+        JSONAssert.assertEquals(expected, json, true);
+        assertEquals(response, Json.fromJson(json, TextGenerationResponse.class));
+    }
+
+    @Test
     void should_serialize_all_text_generation_parameters_properties() {
 
         var EXPECTED = """

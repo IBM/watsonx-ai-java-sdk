@@ -315,7 +315,7 @@ chatService.chatStreaming(
 | `onCompleteResponse` | No | Called once when streaming completes successfully |
 | `onError` | No | Called when an error occurs |
 | `onPartialToolCall` | No | Called for each fragment of a streaming tool call |
-| `onCompleteToolCall` | No | Called at most once per completed tool, potentially before later tools finish streaming |
+| `onCompleteToolCall` | No | Called at most once for each tool with a function name and valid JSON object arguments after the choice or stream ends successfully |
 | `onPartialThinking` | No | Called for each chunk of reasoning content |
 | `failOnFirstError` | No | Return `true` to stop streaming on first error (default: `false`) |
 
@@ -459,7 +459,7 @@ Every invocation receives one token exactly as the model streamed it. Tokens are
 
 ### Tool Interceptor
 
-`ToolInterceptor` intercepts each completed tool call before it reaches your handler, letting you validate, normalize, or unwrap the arguments (for example, unwrapping double-encoded JSON strings that some models produce).
+`ToolInterceptor` can validate, normalize, or unwrap tool arguments. After a `tool_calls` or `stop` finish reason, it can also repair malformed arguments before the SDK checks whether to call `onCompleteToolCall`.
 
 ```java
 ChatService chatService = ChatService.builder()

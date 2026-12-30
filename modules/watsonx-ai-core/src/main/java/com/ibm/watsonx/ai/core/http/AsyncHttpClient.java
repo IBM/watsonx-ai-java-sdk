@@ -19,6 +19,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures.CancellableFuture;
 
 /**
  * Asynchronous HTTP client.
@@ -65,11 +66,8 @@ public final class AsyncHttpClient extends BaseHttpClient {
      */
     public <T> CompletableFuture<HttpResponse<T>> send(HttpRequest request, BodyHandler<T> handler) {
         var chain = new InterceptorChain(delegate, interceptors);
-        var response = new CompletableFuture<HttpResponse<T>>();
-        response.whenComplete((result, error) -> {
-            if (response.isCancelled())
-                chain.cancel();
-        });
+        var response = new CancellableFuture<HttpResponse<T>>();
+        response.onCancellation(chain::cancel);
         chain.proceed(addRequestIdHeaderIfNotPresent(request), handler).whenComplete((result, error) -> {
             if (error == null)
                 response.complete(result);

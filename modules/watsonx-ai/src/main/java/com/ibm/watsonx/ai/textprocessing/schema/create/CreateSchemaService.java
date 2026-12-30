@@ -20,7 +20,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.WatsonxService.ScopedService;
-import com.ibm.watsonx.ai.core.Polling;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
 import com.ibm.watsonx.ai.textprocessing.CosUrl;
@@ -416,9 +416,9 @@ public class CreateSchemaService extends ScopedService {
         throws CreateSchemaException {
         requireNonNull(requestId, "requestId cannot be null");
 
+        // Keep the COS object if starting or polling the job did not yield a terminal result.
+        var createSchemaResponse = startCreateSchema(requestId, absolutePath, parameters, true);
         try {
-
-            var createSchemaResponse = startCreateSchema(requestId, absolutePath, parameters, true);
             return getCreateSchemaResult(createSchemaResponse);
 
         } finally {

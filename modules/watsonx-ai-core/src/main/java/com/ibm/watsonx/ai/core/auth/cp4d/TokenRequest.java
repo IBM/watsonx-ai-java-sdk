@@ -11,4 +11,10 @@ package com.ibm.watsonx.ai.core.auth.cp4d;
  * @param password password value
  * @param apiKey api-key value
  */
-public record TokenRequest(String username, String password, String apiKey) {}
+public record TokenRequest(String username, String password, String apiKey) {
+
+    @Override
+    public String toString() {
+        return "TokenRequest [username=" + username + ", password=***, apiKey=***]";
+    }
+}

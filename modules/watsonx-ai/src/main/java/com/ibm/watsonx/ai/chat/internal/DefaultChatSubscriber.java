@@ -95,7 +95,6 @@ public class DefaultChatSubscriber extends ChatSubscriber {
                         .map(choice -> {
                             if (choice.message() == null || choice.message().toolCalls() == null)
                                 return choice;
-                            // Early completions must not discard later calls that ended with partial arguments.
                             var tools = choice.message().toolCalls().stream()
                                 .map(tool -> decorator.interceptedToolCall(choice.index(), tool))
                                 .toList();

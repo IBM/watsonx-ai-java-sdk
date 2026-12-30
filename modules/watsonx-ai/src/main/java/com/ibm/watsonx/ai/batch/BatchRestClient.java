@@ -33,6 +33,10 @@ public abstract class BatchRestClient extends WatsonxRestClient {
      */
     public abstract BatchData submit(BatchCreateRequest batchCreateRequest);
 
+    BatchData submit(BatchCreateRequest request, BatchSubmission submission) {
+        return submit(request);
+    }
+
     /**
      * Returns a list of batch jobs created.
      *

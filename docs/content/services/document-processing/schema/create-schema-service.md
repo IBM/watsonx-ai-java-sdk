@@ -135,7 +135,7 @@ var result = service.uploadCreateSchemaAndFetch(new File("invoice.pdf"), paramet
 
 **Automatic file cleanup**
 
-Set `removeUploadedFile(true)` to delete the uploaded file from COS asynchronously after schema creation completes:
+Set `removeUploadedFile(true)` to request asynchronous deletion of the input from COS after the service reports `completed` or `failed`.
 
 ```java
 var parameters = CreateSchemaParameters.builder()
@@ -147,7 +147,7 @@ var parameters = CreateSchemaParameters.builder()
 service.uploadCreateSchemaAndFetch(new File("invoice.pdf"), parameters);
 ```
 
-> **Note:** `removeUploadedFile` is only supported with the synchronous variants. For other cases, call `service.deleteFile(BUCKET_NAME, fileName)` manually after processing.
+`removeUploadedFile` applies to synchronous operations, including `createSchemaAndFetch` for a file already in COS. Timeouts and errors that prevent the SDK from confirming a terminal result preserve the input. For asynchronous operations, use `service.deleteFile(BUCKET_NAME, fileName)` after confirming processing has ended.
 
 ### Grounding Hints
 

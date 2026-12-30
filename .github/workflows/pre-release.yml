@@ -3,6 +3,7 @@ name: Prepare release
 on:
   workflow_dispatch:
   pull_request:
+    branches: [main]
     types: [closed]
     paths:
       - ".github/project.yml"
@@ -11,13 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{github.workflow}}-${{github.ref}}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   prepare-release:
     name: Prepare Release
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.pull_request.merged == true }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,50 +26,54 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: main
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
-      - name: Extract versions from project.yml
+      - name: Validate the release version
         run: |
           current=$(grep 'current-version:' .github/project.yml | awk '{print $2}' | tr -d '"')
-          next=$(grep 'next-version:' .github/project.yml | awk '{print $2}' | tr -d '"')
-          echo "CURRENT_VERSION=$current" >> $GITHUB_ENV
-          echo "NEXT_VERSION=$next" >> $GITHUB_ENV
+          if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The release version must have the form X.Y.Z."
+            exit 1
+          fi
+          echo "CURRENT_VERSION=$current" >> "$GITHUB_ENV"
 
-      - name: Update README.md
-        run: |
-          sed -E -i "s|(<version>)[^<]*(</version>)|\1${{env.CURRENT_VERSION}}\2|" README.md
-          sed -E -i "s|(com\.ibm\.watsonx:watsonx-ai[^:]*:)[0-9]+\.[0-9]+\.[0-9]+|\1${{env.CURRENT_VERSION}}|g" README.md
-
-      - name: Update pom.xml to release version
-        run: |
-          ./mvnw versions:set -DnewVersion=${{env.CURRENT_VERSION}}
-          ./mvnw versions:set -f samples/pom.xml -DnewVersion=${{env.CURRENT_VERSION}}
-          ./mvnw -f samples/pom.xml versions:use-dep-version -Dincludes=com.ibm.watsonx:* -DdepVersion=${{env.CURRENT_VERSION}} -DforceVersion=true
-
-      - name: Update SDK version in docusaurus.config.ts
-        run: |
-          sed -E -i "s|(sdkVersion:[[:space:]]*')[^']*(')|\1${{ env.CURRENT_VERSION }}\2|" docs/docusaurus.config.ts
-
-      - name: Commit and push release updates
-        uses: ./.github/actions/commit-push
+      - name: Set up Java
+        uses: actions/setup-java@v6
         with:
-          commit_message: "Prepare release ${{env.CURRENT_VERSION}}"
-          token: ${{ secrets.GH_BOT_TOKEN }}
+          distribution: temurin
+          java-version: 17
+          cache: maven
 
-      - name: Build release notes
-        id: release_notes
-        uses: ./.github/actions/release-notes
-        with:
-          version: ${{env.CURRENT_VERSION}}
-          token: ${{ secrets.GH_BOT_TOKEN }}
-          target_commitish: main
+      - name: Prepare the release commit and tag locally
+        run: |
+          sed -E -i "s|(<version>)[^<]*(</version>)|\1${CURRENT_VERSION}\2|" README.md
+          sed -E -i "s|(com\.ibm\.watsonx:watsonx-ai[^:]*:)[0-9]+\.[0-9]+\.[0-9]+|\1${CURRENT_VERSION}|g" README.md
+          sed -E -i "s|(sdkVersion:[[:space:]]*')[^']*(')|\1${CURRENT_VERSION}\2|" docs/docusaurus.config.ts
+          ./mvnw versions:set -DnewVersion="$CURRENT_VERSION"
+          ./mvnw versions:set -f samples/pom.xml -DnewVersion="$CURRENT_VERSION"
+          ./mvnw -f samples/pom.xml versions:use-dep-version -Dincludes=com.ibm.watsonx:* -DdepVersion="$CURRENT_VERSION" -DforceVersion=true
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: "${{env.CURRENT_VERSION}}"
-          name: "${{env.CURRENT_VERSION}}"
-          draft: false
-          prerelease: false
-          body_path: ${{ steps.release_notes.outputs.path }}
-          token: ${{ secrets.GH_BOT_TOKEN }}
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -u
+          if ! git diff --cached --quiet; then
+            git commit -m "Prepare release $CURRENT_VERSION"
+          fi
+          git tag "$CURRENT_VERSION"
+
+      - name: Build and test release artifacts
+        run: |
+          ./mvnw -B -ntp clean install
+          ./mvnw -B -ntp -f samples/pom.xml clean package
+
+      - name: Push the tested release commit and tag
+        env:
+          GH_TOKEN: ${{ secrets.GH_BOT_TOKEN }}
+        run: |
+          tag="refs/tags/$CURRENT_VERSION"
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag")" ]] || ! git diff --quiet HEAD --; then
+            echo "::error::The release build changed the tested revision."
+            exit 1
+          fi
+          gh auth setup-git
+          git push --atomic origin HEAD:refs/heads/main "$tag"

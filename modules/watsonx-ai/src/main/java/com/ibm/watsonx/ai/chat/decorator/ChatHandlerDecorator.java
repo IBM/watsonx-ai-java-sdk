@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.chat.decorator;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -23,6 +24,7 @@ import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.PartialToolCall;
 import com.ibm.watsonx.ai.chat.model.ToolCall;
+import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.provider.ExecutorProvider;
 
 /**
@@ -77,11 +79,11 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
     private final ToolInterceptor<R> toolInterceptor;
 
     /**
-     * The tool calls already handed to the delegate, in delivery order.
+     * The processed tool calls used to build the final response, in processing order.
      */
-    private final List<ToolCallDelivery> deliveredToolCalls = new CopyOnWriteArrayList<>();
+    private final List<ProcessedToolCall> processedToolCalls = new CopyOnWriteArrayList<>();
 
-    private record ToolCallDelivery(CompletedToolCall original, CompletedToolCall normalized) {}
+    private record ProcessedToolCall(CompletedToolCall original, CompletedToolCall normalized) {}
 
     /**
      * Tail of the chain of sequential callbacks: the future that completes once the last callback scheduled so far has been delivered.
@@ -141,8 +143,14 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
     public void onCompleteToolCall(CompletedToolCall completeToolCall) {
         scheduleCallback(() -> {
             var toolCallNormalized = normalize(completeToolCall);
-            deliveredToolCalls.add(new ToolCallDelivery(completeToolCall, toolCallNormalized));
-            delegate.onCompleteToolCall(toolCallNormalized);
+            if (isNull(toolCallNormalized) || isNull(toolCallNormalized.toolCall()) || cancelled.get())
+                return;
+
+            processedToolCalls.add(new ProcessedToolCall(completeToolCall, toolCallNormalized));
+            var function = toolCallNormalized.toolCall().function();
+            if (isNull(toolInterceptor) || nonNull(function) && nonNull(function.name()) && !function.name().isBlank()
+                && Json.isValidObjectOrEncodedObject(function.arguments()))
+                delegate.onCompleteToolCall(toolCallNormalized);
         });
     }
 
@@ -180,7 +188,7 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
      * @return a CompletableFuture that resolves to a list of all processed tool calls
      */
     public CompletableFuture<List<CompletedToolCall>> awaitCallbacks() {
-        return callbackChain.get().thenApply(v -> deliveredToolCalls.stream().map(ToolCallDelivery::normalized).toList());
+        return callbackChain.get().thenApply(v -> processedToolCalls.stream().map(ProcessedToolCall::normalized).toList());
     }
 
     /**
@@ -188,7 +196,7 @@ public class ChatHandlerDecorator<R extends BaseChatRequest> implements ChatHand
      * delivered call's metadata, so matching must use its original position.
      */
     public ToolCall interceptedToolCall(int choiceIndex, ToolCall toolCall) {
-        return deliveredToolCalls.stream()
+        return processedToolCalls.stream()
             .filter(delivery -> delivery.original().index().equals(choiceIndex)
                 && delivery.original().toolCall().index().equals(toolCall.index()))
             .map(delivery -> delivery.normalized().toolCall())

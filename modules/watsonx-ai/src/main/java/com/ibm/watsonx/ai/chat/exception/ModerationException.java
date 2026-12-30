@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.chat.exception;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import java.util.List;
 import java.util.Map;
 import com.ibm.watsonx.ai.chat.TextChatResponse.ModerationResult;

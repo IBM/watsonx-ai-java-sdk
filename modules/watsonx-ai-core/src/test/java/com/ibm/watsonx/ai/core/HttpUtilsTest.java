@@ -332,13 +332,13 @@ public class HttpUtilsTest {
     }
 
     @Test
-    void should_return_original_exception_when_mapping_with_no_details_or_empty_errors() {
+    void should_throw_original_exception_when_mapping_with_no_details_or_empty_errors() {
         var withoutDetails = new WatsonxException("no_details", 500, null);
-        assertSame(withoutDetails, HttpUtils.mapWatsonxException(withoutDetails));
+        assertSame(withoutDetails, assertThrows(WatsonxException.class, () -> HttpUtils.mapWatsonxException(withoutDetails)));
         var withoutErrors = new WatsonxException("no_errors", 500, new WatsonxError(500, "", null));
-        assertSame(withoutErrors, HttpUtils.mapWatsonxException(withoutErrors));
+        assertSame(withoutErrors, assertThrows(WatsonxException.class, () -> HttpUtils.mapWatsonxException(withoutErrors)));
         var emptyErrors = new WatsonxException("empty_errors", 500, new WatsonxError(500, "", List.of()));
-        assertSame(emptyErrors, HttpUtils.mapWatsonxException(emptyErrors));
+        assertSame(emptyErrors, assertThrows(WatsonxException.class, () -> HttpUtils.mapWatsonxException(emptyErrors)));
     }
 
     @Test
@@ -422,7 +422,7 @@ public class HttpUtilsTest {
         assertEquals(403, details.statusCode());
         assertNull(details.errors());
         var original = new WatsonxException(body, 403, details);
-        assertSame(original, HttpUtils.mapWatsonxException(original));
+        assertSame(original, assertThrows(WatsonxException.class, () -> HttpUtils.mapWatsonxException(original)));
     }
 
     @Test

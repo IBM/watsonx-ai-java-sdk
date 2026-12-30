@@ -91,6 +91,32 @@ public class WatsonxExceptionTest {
     }
 
     @Test
+    void should_keep_the_error_code_order_stable_and_append_new_codes() {
+        assertEquals(
+            List.of(
+                WatsonxError.Code.AUTHORIZATION_REJECTED,
+                WatsonxError.Code.JSON_TYPE_ERROR,
+                WatsonxError.Code.MODEL_NOT_SUPPORTED,
+                WatsonxError.Code.MODEL_NO_SUPPORT_FOR_FUNCTION,
+                WatsonxError.Code.USER_AUTHORIZATION_FAILED,
+                WatsonxError.Code.JSON_VALIDATION_ERROR,
+                WatsonxError.Code.INVALID_REQUEST_ENTITY,
+                WatsonxError.Code.INVALID_INPUT_ARGUMENT,
+                WatsonxError.Code.TOKEN_QUOTA_REACHED,
+                WatsonxError.Code.AUTHENTICATION_TOKEN_EXPIRED,
+                WatsonxError.Code.TEXT_EXTRACTION_EVENT_DOES_NOT_EXIST,
+                WatsonxError.Code.TEXT_CLASSIFICATION_EVENT_DOES_NOT_EXIST,
+                WatsonxError.Code.SCHEMA_EVENT_DOES_NOT_EXIST,
+                WatsonxError.Code.COS_ACCESS_DENIED,
+                WatsonxError.Code.COS_FILE_NOT_FOUND,
+                WatsonxError.Code.UNCLASSIFIED,
+                WatsonxError.Code.DOWNSTREAM_REQUEST_FAILED),
+            List.of(WatsonxError.Code.values()));
+        assertEquals(15, WatsonxError.Code.UNCLASSIFIED.ordinal());
+        assertEquals(16, WatsonxError.Code.DOWNSTREAM_REQUEST_FAILED.ordinal());
+    }
+
+    @Test
     void should_construct_all_typed_exceptions_with_message_and_details() {
         WatsonxError error = new WatsonxError(400, "trace", List.of());
 

@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
+import com.ibm.watsonx.ai.core.internal.CancellableFutures;
 
 /**
  * Default implementation of the {@link IBMCloudRestClient}.
@@ -29,9 +30,8 @@ final class DefaultRestClient extends IBMCloudRestClient {
 
     @Override
     public CompletableFuture<TokenResponse> tokenAsync(String apiKey, String grantType) {
-        return asyncHttpClient
-            .send(createHttpRequest(apiKey, grantType), BodyHandlers.ofString())
-            .thenApply(result -> fromJson(result.body(), TokenResponse.class));
+        var response = asyncHttpClient.send(createHttpRequest(apiKey, grantType), BodyHandlers.ofString());
+        return CancellableFutures.thenApply(response, result -> fromJson(result.body(), TokenResponse.class));
     }
 
     /*

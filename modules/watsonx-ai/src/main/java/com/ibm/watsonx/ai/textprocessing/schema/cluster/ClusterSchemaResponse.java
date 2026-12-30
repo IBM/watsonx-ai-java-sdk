@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.textprocessing.schema.cluster;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyList;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyList;
 import java.util.List;
 import com.ibm.watsonx.ai.textprocessing.Error;
 import com.ibm.watsonx.ai.textprocessing.Metadata;

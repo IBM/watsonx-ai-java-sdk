@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.FileNotFoundException;
-import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,7 +32,7 @@ import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionService;
 @EnabledIfEnvironmentVariable(named = "WATSONX_API_KEY", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_PROJECT_ID", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "WATSONX_URL", matches = ".+")
-public class TextExtractionServiceIT {
+public class TextExtractionServiceIT extends DocumentFixturesTest {
 
     static final String API_KEY = System.getenv("WATSONX_API_KEY");
     static final String COS_API_KEY = System.getenv("CLOUD_OBJECT_STORAGE_API_KEY");
@@ -70,7 +69,7 @@ public class TextExtractionServiceIT {
         @Test
         void should_upload_file_and_complete_extraction_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -121,14 +120,14 @@ public class TextExtractionServiceIT {
             assertNotNull(response.metadata().modifiedAt());
             assertNotNull(response.metadata().projectId());
 
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_extract_and_fetch_text_from_file_correctly() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -136,11 +135,11 @@ public class TextExtractionServiceIT {
 
             var text = textExtractionService.uploadExtractAndFetch(file, parameters);
             assertTrue(text.contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md").contains("PDF TEST"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")).contains("PDF TEST"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
 
             parameters = TextExtractionParameters.builder()
                 .mode(Mode.HIGH_QUALITY)
@@ -153,14 +152,14 @@ public class TextExtractionServiceIT {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_delete_extraction_request_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -183,8 +182,8 @@ public class TextExtractionServiceIT {
         @Test
         void should_upload_extract_and_fetch_text_from_inputstream_correctly() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -192,11 +191,11 @@ public class TextExtractionServiceIT {
 
             var text = textExtractionService.uploadExtractAndFetch(inputstream, filename);
             assertTrue(text.contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md").contains("PDF TEST"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")).contains("PDF TEST"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
 
             parameters = TextExtractionParameters.builder()
                 .mode(Mode.HIGH_QUALITY)
@@ -204,21 +203,21 @@ public class TextExtractionServiceIT {
                 .removeOutputFile(true)
                 .build();
 
-            inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
             text = textExtractionService.uploadExtractAndFetch(inputstream, filename, parameters);
             assertTrue(text.contains("PDF TEST"));
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_inputstream_and_start_extraction_successfully() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -236,31 +235,31 @@ public class TextExtractionServiceIT {
             }
 
             assertEquals("completed", status);
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.md"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_file_via_inputstream_successfully() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
             assertTrue(textExtractionService.uploadFile(inputstream, filename));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_generate_multiple_output_formats_for_extraction_request() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .requestedOutputs(Type.PLAIN_TEXT, Type.JSON, Type.HTML)
-                .outputFileName("test/")
+                .outputFileName(objectName("test/"))
                 .build();
 
             assertTrue(textExtractionService.uploadFile(file));
-            var response = textExtractionService.startExtraction("test.pdf", parameters);
+            var response = textExtractionService.startExtraction(objectName("test.pdf"), parameters);
             var status = response.entity().results().status();
             while (!status.equals("failed") && !status.equals("completed")) {
                 Thread.sleep(2000);
@@ -269,23 +268,23 @@ public class TextExtractionServiceIT {
             }
 
             assertEquals("completed", status);
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test/assembly.html").contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test/assembly.json").contains("PDF TEST"));
-            assertEquals("PDF TEST", textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test/plain.txt"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test/assembly.html"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test/assembly.json"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test/plain.txt"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, "test.pdf"));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test/assembly.html")).contains("PDF TEST"));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test/assembly.json")).contains("PDF TEST"));
+            assertEquals("PDF TEST", textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test/plain.txt")));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test/assembly.html")));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test/assembly.json")));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test/plain.txt")));
+            assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
         @Test
         void should_perform_ocr_and_return_text() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("ocr.jpg").toURI()).toFile();
+            var file = documentFile("ocr.jpg");
             var parameters = TextExtractionParameters.builder()
                 .mode(Mode.HIGH_QUALITY)
                 .requestedOutputs(Type.PLAIN_TEXT)
-                .outputFileName("test_ocr.txt")
+                .outputFileName(objectName("test_ocr.txt"))
                 .removeUploadedFile(true)
                 .removeOutputFile(true)
                 .build();
@@ -295,8 +294,8 @@ public class TextExtractionServiceIT {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "ocr.jpg"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, "test_ocr.txt"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("ocr.jpg")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test_ocr.txt")));
         }
     }
 
@@ -317,7 +316,7 @@ public class TextExtractionServiceIT {
         @Test
         void should_upload_file_and_complete_extraction_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -344,14 +343,14 @@ public class TextExtractionServiceIT {
             assertNotNull(response.entity().results().numberPagesProcessed());
             assertNotNull(response.metadata().modifiedAt());
 
-            assertTrue(textExtractionService.deleteFile(null, "test.md"));
-            assertTrue(textExtractionService.deleteFile(null, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_extract_and_fetch_text_from_file_correctly() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -364,15 +363,15 @@ public class TextExtractionServiceIT {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test.pdf"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_extract_and_fetch_text_from_inputstream_correctly() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -385,15 +384,15 @@ public class TextExtractionServiceIT {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test.md"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test.pdf"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_inputstream_and_start_extraction_successfully() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
 
             var parameters = TextExtractionParameters.builder()
                 .languages(Language.ENGLISH)
@@ -412,17 +411,17 @@ public class TextExtractionServiceIT {
 
             assertEquals("completed", status);
 
-            assertTrue(textExtractionService.deleteFile(null, "test.md"));
-            assertTrue(textExtractionService.deleteFile(null, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
         @Test
         void should_start_extraction_for_already_present_file() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
             assertTrue(textExtractionService.uploadFile(file));
 
-            var response = textExtractionService.startExtraction("test.pdf");
+            var response = textExtractionService.startExtraction(objectName("test.pdf"));
             assertNotNull(response.metadata().id());
             assertNotNull(response.entity().results().status());
 
@@ -435,15 +434,15 @@ public class TextExtractionServiceIT {
 
             assertEquals("completed", status);
 
-            assertTrue(textExtractionService.deleteFile(null, "test.md"));
-            assertTrue(textExtractionService.deleteFile(null, "test.pdf"));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
         @Test
         void should_upload_file_via_inputstream_successfully() throws Exception {
 
-            var filename = "test.pdf";
-            var inputstream = ClassLoader.getSystemResourceAsStream(filename);
+            var filename = objectName("test.pdf");
+            var inputstream = ClassLoader.getSystemResourceAsStream("test.pdf");
             assertTrue(textExtractionService.uploadFile(inputstream, filename));
             assertTrue(textExtractionService.deleteFile(null, filename));
         }
@@ -451,7 +450,7 @@ public class TextExtractionServiceIT {
         @Test
         void should_delete_extraction_request_successfully() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             var response = textExtractionService.uploadAndStartExtraction(file);
             assertTrue(
@@ -470,11 +469,11 @@ public class TextExtractionServiceIT {
         @Test
         void should_perform_ocr_and_return_text() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("ocr.jpg").toURI()).toFile();
+            var file = documentFile("ocr.jpg");
             var parameters = TextExtractionParameters.builder()
                 .mode(Mode.HIGH_QUALITY)
                 .requestedOutputs(Type.PLAIN_TEXT)
-                .outputFileName("test_ocr.txt")
+                .outputFileName(objectName("test_ocr.txt"))
                 .removeUploadedFile(true)
                 .removeOutputFile(true)
                 .build();
@@ -484,14 +483,14 @@ public class TextExtractionServiceIT {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "ocr.jpg"));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test_ocr.txt"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("ocr.jpg")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test_ocr.txt")));
         }
 
         @Test
         void should_extract_and_fetch_using_already_present_file() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
 
             assertTrue(textExtractionService.uploadFile(file));
 
@@ -499,18 +498,18 @@ public class TextExtractionServiceIT {
                 .removeOutputFile(true)
                 .build();
 
-            var text = textExtractionService.extractAndFetch("test.pdf", parameters);
+            var text = textExtractionService.extractAndFetch(objectName("test.pdf"), parameters);
             assertTrue(text.contains("PDF TEST"));
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, "test.md"));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
         }
 
         @Test
         void should_generate_multiple_output_formats_for_extraction_request() throws Exception {
 
-            var file = Path.of(ClassLoader.getSystemResource("test.pdf").toURI()).toFile();
+            var file = documentFile("test.pdf");
             var bucket = ProjectService.builder()
                 .apiKey(API_KEY)
                 .baseUrl(CloudRegion.DALLAS)
@@ -521,11 +520,11 @@ public class TextExtractionServiceIT {
 
             var parameters = TextExtractionParameters.builder()
                 .requestedOutputs(Type.PLAIN_TEXT, Type.JSON, Type.HTML)
-                .outputFileName("test/")
+                .outputFileName(objectName("test/"))
                 .build();
 
             assertTrue(textExtractionService.uploadFile(file));
-            var response = textExtractionService.startExtraction("test.pdf", parameters);
+            var response = textExtractionService.startExtraction(objectName("test.pdf"), parameters);
             var status = response.entity().results().status();
             while (!status.equals("failed") && !status.equals("completed")) {
                 Thread.sleep(2000);
@@ -534,13 +533,13 @@ public class TextExtractionServiceIT {
             }
 
             assertEquals("completed", status);
-            assertTrue(textExtractionService.readFile(bucket, "test/assembly.html").contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(bucket, "test/assembly.json").contains("PDF TEST"));
-            assertEquals("PDF TEST", textExtractionService.readFile(bucket, "test/plain.txt"));
-            assertTrue(textExtractionService.deleteFile(bucket, "test/assembly.html"));
-            assertTrue(textExtractionService.deleteFile(bucket, "test/assembly.json"));
-            assertTrue(textExtractionService.deleteFile(bucket, "test/plain.txt"));
-            assertTrue(textExtractionService.deleteFile(bucket, "test.pdf"));
+            assertTrue(textExtractionService.readFile(bucket, objectName("test/assembly.html")).contains("PDF TEST"));
+            assertTrue(textExtractionService.readFile(bucket, objectName("test/assembly.json")).contains("PDF TEST"));
+            assertEquals("PDF TEST", textExtractionService.readFile(bucket, objectName("test/plain.txt")));
+            assertTrue(textExtractionService.deleteFile(bucket, objectName("test/assembly.html")));
+            assertTrue(textExtractionService.deleteFile(bucket, objectName("test/assembly.json")));
+            assertTrue(textExtractionService.deleteFile(bucket, objectName("test/plain.txt")));
+            assertTrue(textExtractionService.deleteFile(bucket, objectName("test.pdf")));
         }
     }
 }

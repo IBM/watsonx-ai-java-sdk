@@ -26,8 +26,9 @@ import com.ibm.watsonx.ai.chat.ChatRequest;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.internal.ChatUtility;
 import com.ibm.watsonx.ai.core.Json;
-import com.ibm.watsonx.ai.core.Polling;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 import com.ibm.watsonx.ai.file.FileDeleteRequest;
 import com.ibm.watsonx.ai.file.FileRetrieveRequest;
@@ -266,7 +267,7 @@ public class BatchService extends ScopedService {
      * @return a list of {@link BatchResult} containing the deserialized responses
      */
     public <T> List<BatchResult<T>> submitAndFetch(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz) {
-        return submitAndFetch(prepareRequest(inputStream, fileName, parameters), clazz);
+        return submitAndFetch(prepareRequest(inputStream, fileName, parameters), clazz, true);
     }
 
     /**
@@ -279,24 +280,33 @@ public class BatchService extends ScopedService {
      * @return a list of {@link BatchResult} containing the deserialized responses
      */
     public <T> List<BatchResult<T>> submitAndFetch(BatchCreateRequest request, Class<T> clazz) {
+        return submitAndFetch(request, clazz, false);
+    }
+
+    private <T> List<BatchResult<T>> submitAndFetch(BatchCreateRequest request, Class<T> clazz, boolean uploadedInput) {
         requireNonNull(fileService, "To wait for the completion of a batch operation, it is necessary to set the FileService");
         requireNonNull(request, "request cannot be null");
 
         var projectSpace = resolveProjectSpace(request);
         var removeUploadedFile = nonNull(request.removeUploadedFile()) ? request.removeUploadedFile() : this.removeUploadedFile;
         var removeOutputFile = nonNull(request.removeOutputFile()) ? request.removeOutputFile() : this.removeOutputFile;
+        var submission = new BatchSubmission();
         BatchData batchData;
         try {
             batchData = submit(
                 BatchCreateRequest.builder(request)
                     .removeUploadedFile(false)
                     .removeOutputFile(false)
-                    .build());
-        } catch (RuntimeException e) {
-            deleteFile(removeUploadedFile ? request.inputFileId() : null, null, request.transactionId(), projectSpace);
+                    .build(),
+                submission);
+        } catch (WatsonxException e) {
+            if (uploadedInput && removeUploadedFile && submission.wasRejected(e))
+                deleteFileQuietly(request.inputFileId(), request.transactionId(), projectSpace);
             throw e;
         }
 
+        // A previous attempt may have created another job using the same input file.
+        removeUploadedFile = removeUploadedFile && !submission.hasUncertainAttempt();
         var timeout = requireNonNullElse(request.timeout(), this.timeout);
         var polling = Polling.start(timeout, () -> batchTimeout(request.inputFileId(), timeout));
         var status = batchData.status();
@@ -335,33 +345,26 @@ public class BatchService extends ScopedService {
         }
 
         if (!Status.COMPLETED.value().equalsIgnoreCase(status)) {
-            deleteFile(
-                removeUploadedFile ? batchData.inputFileId() : null,
-                removeOutputFile ? batchData.outputFileId() : null,
-                request.transactionId(), projectSpace
-            );
+            if (isTerminalFailure(status))
+                deleteFile(removeUploadedFile ? batchData.inputFileId() : null, removeOutputFile ? batchData.outputFileId() : null,
+                    request.transactionId(), projectSpace);
             throw new RuntimeException(
                 "The batch operation did not complete successfully (status: %s): %s".formatted(status, batchData));
         }
 
-        try {
-            var batchOutput = fileService.retrieve(FileRetrieveRequest.builder()
-                .fileId(batchData.outputFileId())
-                .projectId(projectSpace.projectId())
-                .spaceId(projectSpace.spaceId())
-                .transactionId(request.transactionId())
-                .build());
-            return batchOutput.lines()
-                .filter(line -> !line.isBlank())
-                .map(line -> Json.<BatchResult<T>>fromJson(line, TypeToken.parameterizedOf(BatchResult.class, clazz)))
-                .toList();
-        } finally {
-            deleteFile(
-                removeUploadedFile ? batchData.inputFileId() : null,
-                removeOutputFile ? batchData.outputFileId() : null,
-                request.transactionId(), projectSpace
-            );
-        }
+        var batchOutput = fileService.retrieve(FileRetrieveRequest.builder()
+            .fileId(batchData.outputFileId())
+            .projectId(projectSpace.projectId())
+            .spaceId(projectSpace.spaceId())
+            .transactionId(request.transactionId())
+            .build());
+        var results = batchOutput.lines()
+            .filter(line -> !line.isBlank())
+            .map(line -> Json.<BatchResult<T>>fromJson(line, TypeToken.parameterizedOf(BatchResult.class, clazz)))
+            .toList();
+        deleteFile(removeUploadedFile ? batchData.inputFileId() : null, removeOutputFile ? batchData.outputFileId() : null,
+            request.transactionId(), projectSpace);
+        return results;
     }
 
     private RuntimeException batchTimeout(String inputFileId, Duration timeout) {
@@ -372,24 +375,27 @@ public class BatchService extends ScopedService {
 
     private void cleanUpAfterAbortedBatch(BatchData batchData, boolean removeUploadedFile, boolean removeOutputFile, ProjectSpace projectSpace,
         String transactionId) {
+        if (Status.COMPLETED.value().equalsIgnoreCase(batchData.status()))
+            return;
+
         boolean wasInterrupted = Thread.interrupted();
         try {
-            try {
-                cancel(BatchCancelRequest.builder()
+            var lastResponse = batchData;
+            if (!isTerminalFailure(batchData.status()))
+                lastResponse = cancel(BatchCancelRequest.builder()
                     .batchId(batchData.id())
                     .projectId(projectSpace.projectId())
                     .spaceId(projectSpace.spaceId())
                     .transactionId(transactionId)
                     .build());
-            } catch (Exception e) {
-                logger.warn("Failed to cancel batch job {}", batchData.id(), e);
-            }
-            try {
-                deleteFile(removeUploadedFile ? batchData.inputFileId() : null, removeOutputFile ? batchData.outputFileId() : null,
-                    transactionId, projectSpace);
-            } catch (Exception e) {
-                logger.warn("Failed to delete files for batch job {}", batchData.id(), e);
-            }
+            if (isNull(lastResponse) || !isTerminalFailure(lastResponse.status()))
+                return;
+
+            var inputFileId = nonNull(lastResponse.inputFileId()) ? lastResponse.inputFileId() : batchData.inputFileId();
+            var outputFileId = nonNull(lastResponse.outputFileId()) ? lastResponse.outputFileId() : batchData.outputFileId();
+            deleteFile(removeUploadedFile ? inputFileId : null, removeOutputFile ? outputFileId : null, transactionId, projectSpace);
+        } catch (Exception e) {
+            logger.warn("Failed to cancel batch job {}", batchData.id(), e);
         } finally {
             if (wasInterrupted)
                 Thread.currentThread().interrupt();
@@ -397,13 +403,19 @@ public class BatchService extends ScopedService {
     }
 
     /**
-     * Returns true while the batch job is in a known, non-terminal state. Any other status (including values not modelled by Status, e.g. a
-     * cancelled/expired job) is treated as terminal by the caller.
+     * Returns true while the batch job is in a known, non-terminal state.
      */
     private static boolean isInProgress(String status) {
         return Status.VALIDATING.value().equalsIgnoreCase(status)
             || Status.IN_PROGRESS.value().equalsIgnoreCase(status)
-            || Status.FINALIZING.value().equalsIgnoreCase(status);
+            || Status.FINALIZING.value().equalsIgnoreCase(status)
+            || "cancelling".equalsIgnoreCase(status);
+    }
+
+    private static boolean isTerminalFailure(String status) {
+        return Status.FAILED.value().equalsIgnoreCase(status)
+            || "cancelled".equalsIgnoreCase(status)
+            || "expired".equalsIgnoreCase(status);
     }
 
     /**
@@ -450,6 +462,10 @@ public class BatchService extends ScopedService {
      * @return a {@link BatchData} object containing the metadata of the submitted batch job
      */
     public BatchData submit(BatchCreateRequest request) {
+        return submit(request, null);
+    }
+
+    private BatchData submit(BatchCreateRequest request, BatchSubmission submission) {
         requireNonNull(request, "request cannot be null");
         requireNonNull(request.inputFileId(), "request.inputFileId cannot be null");
 
@@ -469,7 +485,8 @@ public class BatchService extends ScopedService {
                 .projectId(projectSpace.projectId())
                 .spaceId(projectSpace.spaceId())
                 .endpoint(endpoint)
-                .build());
+                .build(),
+            submission);
     }
 
     /**

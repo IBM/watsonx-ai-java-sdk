@@ -20,4 +20,11 @@ public record TokenResponse(
     String tokenType,
     long expiresIn,
     long expiration,
-    String scope) {}
+    String scope) {
+
+    @Override
+    public String toString() {
+        return "TokenResponse [accessToken=***, refreshToken=***, tokenType=" + tokenType + ", expiresIn=" + expiresIn + ", expiration="
+            + expiration + ", scope=" + scope + "]";
+    }
+}

@@ -28,6 +28,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -746,6 +747,27 @@ public class CP4DAuthenticationTest extends AbstractWatsonxTest {
                 release.countDown();
                 worker.shutdownNow();
             }
+        }
+
+        @Test
+        void should_cancel_the_active_iam_validation_transport_on_the_shared_acquisition_timeout() {
+            var validation = new CompletableFuture<HttpResponse<String>>();
+            var identity = identityResponse(false);
+            when(mockSecureHttpClient.<String>sendAsync(any(), any()))
+                .thenReturn(completedFuture(identity))
+                .thenReturn(validation);
+
+            withWatsonxServiceMock(() -> {
+                var authenticator = CP4DAuthenticator.builder().baseUrl("https://localhost").username("username").password("password")
+                    .authMode(AuthMode.IAM).timeout(Duration.ofMillis(400)).build();
+                var waiter = authenticator.tokenAsync();
+
+                verify(mockSecureHttpClient, times(2)).sendAsync(any(), any());
+                assertInstanceOf(HttpTimeoutException.class,
+                    assertThrows(ExecutionException.class, () -> waiter.get(3, TimeUnit.SECONDS)).getCause());
+                assertDoesNotThrow(() -> validation.handle((response, error) -> null).get(3, TimeUnit.SECONDS));
+                assertTrue(validation.isCancelled());
+            });
         }
 
         private CP4DAuthenticator authenticator(AuthMode mode) {

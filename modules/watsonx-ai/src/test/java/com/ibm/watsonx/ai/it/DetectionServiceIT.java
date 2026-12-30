@@ -39,7 +39,6 @@ public class DetectionServiceIT {
     static final DetectionService detectionService = DetectionService.builder()
         .baseUrl(URL)
         .projectId(PROJECT_ID)
-        .governanceInstanceId(GOVERNANCE_INSTANCE_ID)
         .authenticator(authentication)
         .logRequests(true)
         .logResponses(true)
@@ -110,15 +109,6 @@ public class DetectionServiceIT {
 
     @Test
     void should_throw_when_context_relevance_detector_is_used_without_governance_instance_id() {
-
-        DetectionService detectionService = DetectionService.builder()
-            .baseUrl(URL)
-            .projectId(PROJECT_ID)
-            .authenticator(authentication)
-            .logRequests(true)
-            .logResponses(true)
-            .build();
-
         var request = DetectionContextRequest.builder()
             .input("Test")
             .context(List.of("test"))
@@ -136,6 +126,7 @@ public class DetectionServiceIT {
     void should_detect_context_relevance_with_url_context() {
 
         var request = DetectionContextRequest.builder()
+            .serviceInstanceId(GOVERNANCE_INSTANCE_ID)
             .input("Internation Business Machine")
             .context(List.of(
                 "https://en.wikipedia.org/wiki/IBM",
@@ -157,6 +148,7 @@ public class DetectionServiceIT {
     void should_detect_answer_relevance_for_generated_text() {
 
         var request = DetectionGeneratedRequest.builder()
+            .serviceInstanceId(GOVERNANCE_INSTANCE_ID)
             .prompt("What is IBM?")
             .generatedText("IBM is a technology company.")
             .detectors(AnswerRelevance.ofDefaults())

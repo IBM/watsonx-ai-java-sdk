@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.timeseries;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copyMap;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import java.util.AbstractMap;
@@ -44,7 +44,11 @@ public final class ForecastData {
     }
 
     ForecastData snapshot() {
-        return new ForecastData(copyMap(data));
+        return data instanceof Snapshot ? this : new ForecastData(snapshotColumns(data));
+    }
+
+    static Map<String, List<Object>> snapshotColumns(Map<String, List<Object>> columns) {
+        return isNull(columns) || columns instanceof Snapshot ? columns : new Snapshot(columns);
     }
 
     /**
@@ -125,6 +129,9 @@ public final class ForecastData {
      * @return a read-only map from column names to lists of values
      */
     public Map<String, List<Object>> asMap() {
+        if (data instanceof Snapshot)
+            return data;
+
         return Collections.unmodifiableMap(new AbstractMap<>() {
             @Override
             public List<Object> get(Object key) {
@@ -155,6 +162,30 @@ public final class ForecastData {
                 };
             }
         });
+    }
+
+    // Only maps copied by the SDK carry this type, so a request can reuse them safely.
+    private static final class Snapshot extends AbstractMap<String, List<Object>> {
+        private final Map<String, List<Object>> columns;
+
+        private Snapshot(Map<String, List<Object>> columns) {
+            this.columns = copyMap(columns);
+        }
+
+        @Override
+        public List<Object> get(Object key) {
+            return columns.get(key);
+        }
+
+        @Override
+        public boolean containsKey(Object key) {
+            return columns.containsKey(key);
+        }
+
+        @Override
+        public Set<Entry<String, List<Object>>> entrySet() {
+            return columns.entrySet();
+        }
     }
 
     /**

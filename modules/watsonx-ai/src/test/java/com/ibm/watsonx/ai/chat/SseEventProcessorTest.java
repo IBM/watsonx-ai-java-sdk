@@ -130,9 +130,7 @@ public class SseEventProcessorTest {
                         {"index":0,"id":"other","function":{"name":"time","arguments":"{}"}}]}}]}
                     """.formatted(Json.toJson(arguments)));
 
-                var early = initial.events().stream().filter(CompleteToolCallEvent.class::isInstance)
-                    .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall().id()).toList();
-                assertEquals(List.of("valid"), early);
+                assertTrue(completedTools(initial).isEmpty());
                 var result = fallback.isEmpty() ? processor.completePendingToolCalls() : processor.processChunk(fallback);
                 var completed = result.events().stream().filter(CompleteToolCallEvent.class::isInstance)
                     .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall().id()).toList();
@@ -166,15 +164,12 @@ public class SseEventProcessorTest {
 
                 var result = fallback.isEmpty() ? processor.completePendingToolCalls() : processor.processChunk(fallback);
 
-                var early = initial.events().stream().filter(CompleteToolCallEvent.class::isInstance)
-                    .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall()).toList();
-                assertEquals(List.of("a"), early.stream().map(call -> call.id()).toList());
-                assertEquals("{}", early.get(0).function().arguments());
+                assertTrue(completedTools(initial).isEmpty());
                 var completed = result.events().stream().filter(CompleteToolCallEvent.class::isInstance)
                     .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall()).toList();
                 var scenario = "arguments=" + arguments + ", fallback=" + fallback;
-                assertEquals(List.of("b"), completed.stream().map(call -> call.id()).toList(), scenario);
-                assertEquals(List.of(arguments.isBlank() ? "{}" : arguments),
+                assertEquals(List.of("a", "b"), completed.stream().map(call -> call.id()).toList(), scenario);
+                assertEquals(List.of("{}", arguments.isBlank() ? "{}" : arguments),
                     completed.stream().map(call -> call.function().arguments()).toList(), scenario);
                 assertEquals(FinishReason.TOOL_CALLS, processor.buildResponse().finishReason(), scenario);
                 assertTrue(processor.completePendingToolCalls().events().isEmpty(), scenario);
@@ -195,15 +190,10 @@ public class SseEventProcessorTest {
             var terminal = processor.processChunk("data: {\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"delta\":"
                 + terminalDelta + "}]}");
 
-            var completed = terminal.events().stream().filter(CompleteToolCallEvent.class::isInstance)
-                .map(CompleteToolCallEvent.class::cast).toList();
-            var early = initial.events().stream().filter(CompleteToolCallEvent.class::isInstance)
-                .map(CompleteToolCallEvent.class::cast).toList();
-            assertEquals(1, early.size());
-            assertEquals("a", early.get(0).completeToolCall().toolCall().id());
-            assertEquals(1, completed.size());
-            assertEquals("b", completed.get(0).completeToolCall().toolCall().id());
-            assertEquals("{}", completed.get(0).completeToolCall().toolCall().function().arguments());
+            assertTrue(completedTools(initial).isEmpty());
+            var completed = completedTools(terminal);
+            assertEquals(List.of("a", "b"), completed.stream().map(tool -> tool.toolCall().id()).toList());
+            assertEquals(List.of("{}", "{}"), completed.stream().map(tool -> tool.toolCall().function().arguments()).toList());
             assertTrue(processor.processChunk("""
                 data: {"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}
                 """).events().isEmpty());
@@ -211,6 +201,46 @@ public class SseEventProcessorTest {
                 data: {"choices":[{"index":0,"finish_reason":"stop","delta":{}}]}
                 """).events().isEmpty());
         }
+    }
+
+    @Test
+    void should_report_only_callable_tools_when_the_provider_signals_completion() {
+        for (var finishReason : List.of("stop", "tool_calls")) {
+            var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+            processor.processChunk("""
+                data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[
+                  {"index":0,"id":"incomplete-arguments","function":{"name":"first","arguments":"{"}},
+                  {"index":1,"id":"missing-name","function":{"arguments":"{}"}},
+                  {"index":2,"id":"callable","function":{"name":"third","arguments":"{}"}}]}}]}
+                """);
+
+            var terminal = processor.processChunk("""
+                data: {"choices":[{"index":0,"finish_reason":"%s","delta":null}]}
+                """.formatted(finishReason));
+
+            assertEquals(List.of("callable"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
+            assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
+            var choice = processor.buildResponse().choices().get(0);
+            assertEquals(finishReason, choice.finishReason());
+            var calls = choice.message().toolCalls();
+            assertEquals(List.of("{", "{}", "{}"), calls.stream().map(tool -> tool.function().arguments()).toList());
+            assertNull(calls.get(1).function().name());
+        }
+    }
+
+    @Test
+    void should_not_infer_tool_completion_when_a_function_name_is_missing() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+        processor.processChunk("""
+            data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[
+              {"index":0,"id":"missing-name","function":{"arguments":"{}"}},
+              {"index":1,"id":"callable","function":{"name":"second","arguments":"{}"}}]}}]}
+            """);
+
+        assertTrue(completedTools(processor.processChunk("data: [DONE]")).isEmpty());
+        var choice = processor.buildResponse().choices().get(0);
+        assertNull(choice.finishReason());
+        assertEquals(2, choice.message().toolCalls().size());
     }
 
     @Test
@@ -312,6 +342,20 @@ public class SseEventProcessorTest {
         assertEquals("gateway-request", details.trace());
         assertEquals(WatsonxError.Code.INVALID_INPUT_ARGUMENT.value(), details.errors().get(0).code());
         assertEquals("Unsupported time limit", details.errors().get(0).message());
+    }
+
+    @Test
+    void should_preserve_structured_sse_error_with_empty_details() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+        var payload = "{\"status_code\":500,\"errors\":[]}";
+
+        processor.processChunk("event: error");
+        var result = processor.processChunk("data: " + payload);
+
+        var error = assertInstanceOf(WatsonxException.class, result.error());
+        assertEquals(500, error.statusCode());
+        assertEquals(payload, error.getMessage());
+        assertTrue(error.details().orElseThrow().errors().isEmpty());
     }
 
     @Test
@@ -462,7 +506,7 @@ public class SseEventProcessorTest {
     }
 
     @Test
-    void should_complete_the_previous_tool_at_a_greater_index_before_the_last_tool_finishes() {
+    void should_wait_for_the_choice_to_finish_after_the_next_tool_is_announced() {
         var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
         var first = processor.processChunk("""
             data: {"id":"chat-early","choices":[{"index":0,"delta":{"tool_calls":[
@@ -474,13 +518,8 @@ public class SseEventProcessorTest {
             data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":4,"id":"call-b"}]}}]}
             """);
 
-        var early = completedTools(next);
-        assertEquals(1, early.size(), "a metadata-only delta with a greater index also completes the previous tool");
-        assertEquals(0, early.get(0).toolCall().index());
-        assertEquals("call-a", early.get(0).toolCall().id());
-        assertEquals("{\"value\":1}", early.get(0).toolCall().function().arguments());
-        assertEquals(1, next.events().size(), "no argument fragment exists for the new metadata-only delta");
-        assertNull(processor.buildResponse().choices().get(0).finishReason(), "an early tool completion does not finish its choice");
+        assertTrue(next.events().isEmpty(), "a metadata-only delta does not finish either tool");
+        assertNull(processor.buildResponse().choices().get(0).finishReason());
 
         var arguments = processor.processChunk("""
             data: {"choices":[{"index":0,"delta":{"tool_calls":[
@@ -490,17 +529,19 @@ public class SseEventProcessorTest {
         var terminal = processor.processChunk("""
             data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":null}]}
             """);
-        assertEquals(List.of("call-b"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
+        var completed = completedTools(terminal);
+        assertEquals(List.of("call-a", "call-b"), completed.stream().map(tool -> tool.toolCall().id()).toList());
+        assertEquals(List.of("{\"value\":1}", "{}"), completed.stream().map(tool -> tool.toolCall().function().arguments()).toList());
         for (var fallback : List.of("data: {\"choices\":[{\"index\":0,\"finish_reason\":\"tool_calls\",\"delta\":{}}]}",
             "data: {\"choices\":[],\"usage\":{\"total_tokens\":2}}", "data: [DONE]")) {
             assertTrue(completedTools(processor.processChunk(fallback)).isEmpty(), "tool completion must be emitted at most once");
         }
         assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
-        assertEquals(early.get(0).toolCall(), processor.buildResponse().choices().get(0).message().toolCalls().get(0));
+        assertEquals(completed.stream().map(CompletedToolCall::toolCall).toList(), processor.buildResponse().choices().get(0).message().toolCalls());
     }
 
     @Test
-    void should_complete_parameterless_tools_at_the_next_index_with_one_synthetic_partial() {
+    void should_emit_one_synthetic_partial_for_each_parameterless_tool_at_completion() {
         for (var argumentsField : List.of("", ",\"arguments\":\"\"", ",\"arguments\":\" \"")) {
             var processor = new SseEventProcessor(List.of(Tool.of("time"), Tool.of("date")), null, TextChatResponse::builder);
             var initial = processor.processChunk("""
@@ -512,22 +553,22 @@ public class SseEventProcessorTest {
                 """);
 
             assertTrue(completedTools(initial).isEmpty());
-            var completed = completedTools(next);
-            assertEquals(1, completed.size());
+            assertTrue(next.events().isEmpty());
+            var terminal = processor.completePendingToolCalls();
+            var completed = completedTools(terminal);
+            assertEquals(List.of("time", "date"), completed.stream().map(tool -> tool.toolCall().function().name()).toList());
             assertEquals("{}", completed.get(0).toolCall().function().arguments());
-            assertEquals("time", completed.get(0).toolCall().function().name());
             if (argumentsField.endsWith("\" \"")) {
                 assertEquals(1, initial.events().size(), "a streamed whitespace fragment must not be synthesized a second time");
-                assertEquals(1, next.events().size());
+                assertInstanceOf(CompleteToolCallEvent.class, terminal.events().get(0));
+                assertEquals(3, terminal.events().size());
             } else {
-                assertEquals(2, next.events().size());
-                var partial = assertInstanceOf(PartialToolCallEvent.class, next.events().get(0)).toolCall();
-                assertInstanceOf(CompleteToolCallEvent.class, next.events().get(1));
+                assertEquals(4, terminal.events().size());
+                var partial = assertInstanceOf(PartialToolCallEvent.class, terminal.events().get(0)).toolCall();
+                assertInstanceOf(CompleteToolCallEvent.class, terminal.events().get(1));
                 assertEquals("{}", partial.arguments());
                 assertEquals(completed.get(0).toolCall().id(), partial.id(), "generated IDs stay stable across partial and completion");
             }
-            var last = completedTools(processor.completePendingToolCalls());
-            assertEquals(List.of("date"), last.stream().map(tool -> tool.toolCall().function().name()).toList());
             assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
         }
     }
@@ -567,48 +608,7 @@ public class SseEventProcessorTest {
     }
 
     @Test
-    void should_accept_complete_encoded_object_arguments_when_the_next_tool_starts() {
-        for (var arguments : List.of(" {\"value\":1} ", Json.toJson("{\"value\":1}"), " \t" + Json.toJson("{}") + "\r\n")) {
-            var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
-            processor.processChunk("""
-                data: {"id":"chat-encoded","choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":0,"id":"call-a","function":{"name":"first","arguments":%s}}]}}]}
-                """.formatted(Json.toJson(arguments)));
-
-            var next = processor.processChunk("""
-                data: {"choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":1,"id":"call-b","function":{"name":"second","arguments":"{"}}]}}]}
-                """);
-
-            assertEquals(1, completedTools(next).size());
-            assertEquals(arguments, completedTools(next).get(0).toolCall().function().arguments());
-            assertInstanceOf(CompleteToolCallEvent.class, next.events().get(0), "previous completion precedes the next tool's argument fragment");
-            assertInstanceOf(PartialToolCallEvent.class, next.events().get(1));
-        }
-    }
-
-    @Test
-    void should_not_complete_invalid_object_arguments_at_the_next_greater_index() {
-        for (var arguments : List.of("{", "[]", "null", "{}{}", "{} trailing", Json.toJson("{"),
-            Json.toJson("{}") + " false", Json.toJson(Json.toJson("{}")))) {
-            var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
-            processor.processChunk("""
-                data: {"id":"chat-invalid","choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":0,"id":"call-a","function":{"name":"first","arguments":%s}}]}}]}
-                """.formatted(Json.toJson(arguments)));
-
-            var next = processor.processChunk("""
-                data: {"choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":2,"id":"call-b","function":{"name":"second","arguments":"{"}}]}}]}
-                """);
-
-            assertTrue(completedTools(next).isEmpty(), "invalid arguments cannot complete early: " + arguments);
-            assertEquals(arguments, processor.buildResponse().choices().get(0).message().toolCalls().get(0).function().arguments());
-        }
-    }
-
-    @Test
-    void should_complete_tools_early_only_within_the_choice_whose_index_advances() {
+    void should_complete_tools_only_within_the_choice_that_finishes() {
         var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
         var initial = processor.processChunk("""
             data: {"id":"chat-choices","choices":[
@@ -616,30 +616,30 @@ public class SseEventProcessorTest {
               {"index":1,"delta":{"tool_calls":[{"index":5,"id":"b","function":{"name":"second","arguments":"{}"}}]}}
             ]}
             """);
-        assertTrue(completedTools(initial).isEmpty(), "a tool in another choice is not an index transition");
+        assertTrue(completedTools(initial).isEmpty());
 
         var firstChoice = processor.processChunk("""
-            data: {"choices":[{"index":0,"delta":{"tool_calls":[
+            data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{"tool_calls":[
               {"index":1,"id":"c","function":{"name":"third","arguments":"{}"}}]}}]}
             """);
-        assertEquals(List.of("a"), completedTools(firstChoice).stream().map(tool -> tool.toolCall().id()).toList());
+        assertEquals(List.of("a", "c"), completedTools(firstChoice).stream().map(tool -> tool.toolCall().id()).toList());
         assertEquals(0, completedTools(firstChoice).get(0).index());
 
         var secondChoice = processor.processChunk("""
             data: {"choices":[{"index":1,"delta":{"tool_calls":[
               {"index":6,"id":"d","function":{"name":"fourth","arguments":"{}"}}]}}]}
             """);
-        assertEquals(List.of("b"), completedTools(secondChoice).stream().map(tool -> tool.toolCall().id()).toList());
-        assertEquals(1, completedTools(secondChoice).get(0).index());
+        assertTrue(completedTools(secondChoice).isEmpty());
         var terminal = processor.processChunk("""
-            data: {"choices":[{"index":1,"finish_reason":"stop","delta":{}},{"index":0,"finish_reason":"tool_calls","delta":{}}]}
+            data: {"choices":[{"index":1,"finish_reason":"stop","delta":{}}]}
             """);
-        assertEquals(List.of("d", "c"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
+        assertEquals(List.of("b", "d"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
+        assertEquals(1, completedTools(terminal).get(0).index());
         assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
     }
 
     @Test
-    void should_not_complete_tools_early_after_an_abnormal_finish_reason() {
+    void should_not_complete_tools_after_an_abnormal_finish_reason() {
         for (var finishReason : List.of("length", "time_limit", "cancelled", "error", "content_filter")) {
             var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
             processor.processChunk("""
@@ -661,32 +661,6 @@ public class SseEventProcessorTest {
     }
 
     @Test
-    void should_preserve_an_early_completion_when_later_tools_are_interrupted() {
-        for (var terminal : List.of("data: {\"choices\":[{\"index\":0,\"finish_reason\":\"length\",\"delta\":null}]}",
-            "event: error", "data: {")) {
-            var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
-            processor.processChunk("""
-                data: {"id":"chat-later-error","choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":0,"id":"a","function":{"name":"first","arguments":"{}"}}]}}]}
-                """);
-            var next = processor.processChunk("""
-                data: {"choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":1,"id":"b","function":{"name":"second","arguments":"{"}}]}}]}
-                """);
-            var early = completedTools(next);
-            assertEquals(List.of("a"), early.stream().map(tool -> tool.toolCall().id()).toList());
-            if ("data: {".equals(terminal))
-                assertThrows(RuntimeException.class, () -> processor.processChunk(terminal));
-            else
-                assertTrue(completedTools(processor.processChunk(terminal)).isEmpty());
-            assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
-            var calls = processor.buildResponse().choices().get(0).message().toolCalls();
-            assertEquals(early.get(0).toolCall(), calls.get(0));
-            assertEquals("{", calls.get(1).function().arguments());
-        }
-    }
-
-    @Test
     void should_reject_late_deltas_for_completed_tools_without_changing_the_emitted_snapshot() {
         for (var lateFields : List.of("", ",\"id\":\"changed-id\"", ",\"function\":{\"name\":\"changed-name\",\"arguments\":\" trailing\"}")) {
             var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
@@ -694,12 +668,11 @@ public class SseEventProcessorTest {
                 data: {"id":"chat-late","choices":[{"index":0,"delta":{"tool_calls":[
                   {"index":0,"id":"a","function":{"name":"first","arguments":"{}"}}]}}]}
                 """);
-            var next = processor.processChunk("""
-                data: {"choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":1,"id":"b","function":{"name":"second","arguments":"{"}}]}}]}
+            var terminal = processor.processChunk("""
+                data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":null}]}
                 """);
-            var early = completedTools(next);
-            assertEquals(1, early.size());
+            var completed = completedTools(terminal);
+            assertEquals(1, completed.size());
 
             var error = assertThrows(IllegalStateException.class, () -> processor.processChunk("""
                 data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0%s}]}}]}
@@ -708,74 +681,15 @@ public class SseEventProcessorTest {
             assertTrue(error.getMessage().contains("0"), "the error identifies the completed tool index");
             assertTrue(error.getMessage().toLowerCase().contains("complet"), "the error explains why the delta is rejected");
             var calls = processor.buildResponse().choices().get(0).message().toolCalls();
-            assertEquals(early.get(0).toolCall(), calls.get(0), "a rejected delta cannot change the tool already delivered to the caller");
-            assertEquals("{", calls.get(1).function().arguments());
+            assertEquals(completed.get(0).toolCall(), calls.get(0), "a rejected delta cannot change the tool already delivered to the caller");
             assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty(), "a late-delta error cannot emit duplicate completions");
         }
     }
 
     @Test
-    void should_complete_an_interleaved_lower_index_once_its_arguments_are_valid_and_a_higher_delta_arrives() {
-        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
-        var initial = processor.processChunk("""
-            data: {"id":"chat-interleaved","choices":[{"index":0,"delta":{"tool_calls":[
-              {"index":0,"id":"a","function":{"name":"first","arguments":"{"}},
-              {"index":1,"id":"b","function":{"name":"second","arguments":"{"}}]}}]}
-            """);
-        assertTrue(completedTools(initial).isEmpty());
-        var lower = processor.processChunk("""
-            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}
-            """);
-        assertTrue(completedTools(lower).isEmpty(), "returning to a lower index does not finish the higher tool");
-
-        var higher = processor.processChunk("""
-            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"}"}}]}}]}
-            """);
-
-        assertEquals(List.of("a"), completedTools(higher).stream().map(tool -> tool.toolCall().id()).toList());
-        assertEquals("{}", completedTools(higher).get(0).toolCall().function().arguments());
-        assertInstanceOf(CompleteToolCallEvent.class, higher.events().get(0));
-        assertInstanceOf(PartialToolCallEvent.class, higher.events().get(1));
-        var terminal = processor.processChunk("""
-            data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{}}]}
-            """);
-        assertEquals(List.of("b"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
-        assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
-    }
-
-    @Test
-    void should_complete_all_valid_lower_pending_tools_before_the_next_higher_partial() {
-        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
-        var initial = processor.processChunk("""
-            data: {"id":"chat-lower-tools","choices":[{"index":0,"delta":{"tool_calls":[
-              {"index":0,"id":"a","function":{"name":"first","arguments":"{"}},
-              {"index":1,"id":"b","function":{"name":"second","arguments":"{}"}}]}}]}
-            """);
-        assertTrue(completedTools(initial).isEmpty());
-        var lower = processor.processChunk("""
-            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}
-            """);
-        assertTrue(completedTools(lower).isEmpty());
-
-        var higher = processor.processChunk("""
-            data: {"choices":[{"index":0,"delta":{"tool_calls":[
-              {"index":3,"id":"c","function":{"name":"third","arguments":"{}"}}]}}]}
-            """);
-
-        assertEquals(List.of("a", "b"), completedTools(higher).stream().map(tool -> tool.toolCall().id()).toList());
-        assertInstanceOf(CompleteToolCallEvent.class, higher.events().get(0));
-        assertInstanceOf(CompleteToolCallEvent.class, higher.events().get(1));
-        assertInstanceOf(PartialToolCallEvent.class, higher.events().get(2));
-        var terminal = processor.processChunk("""
-            data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{}}]}
-            """);
-        assertEquals(List.of("c"), completedTools(terminal).stream().map(tool -> tool.toolCall().id()).toList());
-        assertTrue(completedTools(processor.completePendingToolCalls()).isEmpty());
-    }
-
-    @Test
     void should_complete_every_parallel_tool_after_all_interleaved_arguments_arrive() {
-        for (var terminal : List.of("{\"choices\":[{\"index\":0,\"finish_reason\":\"tool_calls\",\"delta\":null}]}", "{\"choices\":[]}")) {
+        for (var terminal : List.of("{\"choices\":[{\"index\":0,\"finish_reason\":\"tool_calls\",\"delta\":null}]}",
+            "{\"choices\":[],\"usage\":{\"total_tokens\":10}}")) {
             var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
             var first = processor.processChunk("""
                 data: {"id":"chat-1","choices":[{"index":0,"delta":{"tool_calls":[
@@ -790,6 +704,7 @@ public class SseEventProcessorTest {
                 """);
 
             assertEquals(0, Stream.concat(first.events().stream(), second.events().stream()).filter(CompleteToolCallEvent.class::isInstance).count());
+            assertTrue(processor.processChunk("data: {\"choices\":[]}").events().isEmpty());
             var completed = processor.processChunk("data: " + terminal).events().stream().filter(CompleteToolCallEvent.class::isInstance)
                 .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall()).toList();
             assertEquals(2, completed.size());
@@ -813,16 +728,18 @@ public class SseEventProcessorTest {
         var nextTool = processor.processChunk("""
             data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-b","function":{"name":"time","arguments":"{}"}}]}}]}
             """);
+        var firstToolTail = processor.processChunk("""
+            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-a","function":{"arguments":" "}}]}}]}
+            """);
         var terminal = processor.processChunk("""
             data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{}}]}
             """);
-        var completed = Stream.concat(nextTool.events().stream(), terminal.events().stream()).filter(CompleteToolCallEvent.class::isInstance)
-            .map(CompleteToolCallEvent.class::cast).map(event -> event.completeToolCall().toolCall()).toList();
 
-        assertEquals(1, nextTool.events().stream().filter(CompleteToolCallEvent.class::isInstance).count());
-        assertEquals(1, terminal.events().stream().filter(CompleteToolCallEvent.class::isInstance).count());
-        assertEquals(List.of("call-a", "call-b"), completed.stream().map(call -> call.id()).toList());
-        assertEquals(List.of("{}", "{}"), completed.stream().map(call -> call.function().arguments()).toList());
+        assertTrue(completedTools(nextTool).isEmpty());
+        assertTrue(completedTools(firstToolTail).isEmpty());
+        var completed = completedTools(terminal);
+        assertEquals(List.of("call-a", "call-b"), completed.stream().map(call -> call.toolCall().id()).toList());
+        assertEquals(List.of("{} ", "{}"), completed.stream().map(call -> call.toolCall().function().arguments()).toList());
     }
 
     @Test

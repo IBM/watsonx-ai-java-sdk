@@ -5,7 +5,7 @@
 package com.ibm.watsonx.ai.chat.model;
 
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copySet;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copySet;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.time.Duration;

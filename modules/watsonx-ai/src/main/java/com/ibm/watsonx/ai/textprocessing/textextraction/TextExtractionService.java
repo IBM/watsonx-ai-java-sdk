@@ -23,7 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.CloudRegion;
 import com.ibm.watsonx.ai.WatsonxService.ScopedService;
-import com.ibm.watsonx.ai.core.Polling;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.project.ProjectService;
 import com.ibm.watsonx.ai.textprocessing.ContainerReference;
@@ -982,18 +982,6 @@ public class TextExtractionService extends ScopedService {
         }
 
         /**
-         * Specifies the Cloud Object Storage connection and bucket where the input files are stored.
-         *
-         * @param connectionId The id of the COS connection asset.
-         * @param bucket The name of the bucket containing the input documents.
-         * @deprecated Use {@link #documentReference(CosReference)} with {@link CosReference#of(String, String)} instead.
-         */
-        @Deprecated
-        public Builder documentReference(String connectionId, String bucket) {
-            return documentReference(CosReference.of(connectionId, bucket));
-        }
-
-        /**
          * Specifies the Cloud Object Storage connection and bucket where the extracted results should be stored.
          *
          * @param resultReference Reference to the Cloud Object Storage.
@@ -1023,18 +1011,6 @@ public class TextExtractionService extends ScopedService {
         public Builder resultReference(DocumentReference resultReference) {
             this.resultReference = resultReference;
             return this;
-        }
-
-        /**
-         * Specifies the Cloud Object Storage connection and bucket where the extracted results should be stored.
-         *
-         * @param connectionId The id of the COS connection asset.
-         * @param bucket The name of the bucket where results will be written.
-         * @deprecated Use {@link #resultReference(CosReference)} with {@link CosReference#of(String, String)} instead.
-         */
-        @Deprecated
-        public Builder resultReference(String connectionId, String bucket) {
-            return resultReference(CosReference.of(connectionId, bucket));
         }
 
         /**

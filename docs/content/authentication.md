@@ -72,7 +72,7 @@ IBMCloudAuthenticator authenticator = IBMCloudAuthenticator.withKey(WATSONX_API_
 | `apiKey` | String | Yes | IBM Cloud API key |
 | `baseUrl` | URI | No | IAM token endpoint (default: `https://iam.cloud.ibm.com`) |
 | `grantType` | String | No | OAuth grant type (default: `urn:ibm:params:oauth:grant-type:apikey`) |
-| `timeout` | Duration | No | Timeout applied to each token HTTP attempt (default: 60 seconds) |
+| `timeout` | Duration | No | Deadline for one shared token acquisition, including response bodies (default: 60 seconds) |
 | `httpClient` | HttpClient | No | Custom HTTP client for token requests |
 | `verifySsl` | Boolean | No | SSL certificate verification (default: true) |
 
@@ -154,7 +154,7 @@ ChatService chatService = ChatService.builder()
 | `apiKey` | String | Conditional | CP4D API key (`LEGACY` and `ZEN_API_KEY` modes - either `apiKey` or `password` required) |
 | `password` | String | Conditional | CP4D password (all modes - either `password` or `apiKey` required, mandatory for `IAM` mode) |
 | `authMode` | AuthMode | No | Authentication mode: `LEGACY` (default), `IAM`, or `ZEN_API_KEY` |
-| `timeout` | Duration | No | Timeout applied to each token HTTP attempt (default: 60 seconds) |
+| `timeout` | Duration | No | Deadline for one shared token acquisition, including both IAM requests and response bodies (default: 60 seconds) |
 | `httpClient` | HttpClient | No | Custom HTTP client (useful for SSL configuration) |
 | `verifySsl` | Boolean | No | SSL certificate verification (default: true) |
 
@@ -214,7 +214,7 @@ Each `tokenAsync()` call returns an independent future. Cancelling it ends only 
 
 `token()` waits for the same asynchronous acquisition. Interrupting a waiting thread restores its interrupt flag and throws a `RuntimeException` whose cause is the `InterruptedException`, without interrupting the shared acquisition. An acquisition failure releases the waiting callers and allows a later call to try again. Avoid blocking the executor threads needed to complete authentication.
 
-The authenticator builder's `timeout` configures each token HTTP attempt and defaults to 60 seconds. It is separate from a service builder's timeout and is not an overall acquisition deadline. CP4D IAM makes two sequential HTTP requests, each with its own timeout, and retries can extend the acquisition further.
+The authenticator builder's `timeout` defaults to 60 seconds and applies to the whole acquisition, including retries, response bodies, and both requests in CP4D IAM. It is independent of the service builder's HTTP timeout. If the acquisition expires, the built-in authenticator attempts to cancel the token requests, completes the waiting futures with `HttpTimeoutException`, and allows the next caller to try again. A synchronous caller receives the timeout in the cause chain.
 
 ```text
 First request
@@ -228,7 +228,7 @@ Subsequent requests
 
 Token expiry during a request
   → SDK catches 401 authentication_token_expired
-  → Refreshes token and retries (once by default)
+  → Asks the authenticator for a token and retries (once by default)
   → Configurable via WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES
 ```
 
@@ -238,4 +238,4 @@ Token expiry during a request
 
 REST providers implement `IBMCloudRestClient.tokenAsync()` or `CP4DRestClient.tokenAsync()`. The built-in authenticators use this asynchronous method for both `Authenticator.token()` and `Authenticator.tokenAsync()`.
 
-Provider implementations must return promptly and complete their future after all required authentication steps. A provider future that never completes keeps the shared acquisition pending, so subsequent callers join the same pending acquisition. Cancelling a caller's future or interrupting a synchronous waiter does not reset it. Custom providers must enforce their own time limits and complete exceptionally on failure.
+Provider implementations must return promptly and complete their future after all required authentication steps. The built-in authenticator cancels a pending provider future at the acquisition deadline. Custom providers should propagate that cancellation to their underlying requests.

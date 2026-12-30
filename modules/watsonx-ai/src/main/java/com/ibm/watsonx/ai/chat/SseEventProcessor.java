@@ -69,6 +69,7 @@ public class SseEventProcessor {
     private final Map<Integer, StreamingStateTracker> stateTrackers = new ConcurrentHashMap<>();
     private final ExtractionTags extractionTags;
     private final Supplier<TextChatResponse.Builder<?>> responseBuilderFactory;
+    private final boolean toolInterceptionEnabled;
 
     /**
      * Sealed interface representing domain events emitted during SSE processing.
@@ -173,8 +174,22 @@ public class SseEventProcessor {
      * @param responseBuilderFactory supplies the builder used by {@link #buildResponse()}
      */
     public SseEventProcessor(List<Tool> tools, ExtractionTags extractionTags, Supplier<TextChatResponse.Builder<?>> responseBuilderFactory) {
+        this(tools, extractionTags, responseBuilderFactory, false);
+    }
+
+    /**
+     * Creates a processor whose subscriber can normalize tool arguments before delivery.
+     *
+     * @param tools the list of available {@link Tool}s
+     * @param extractionTags optional tags for extracting thinking content from the response
+     * @param responseBuilderFactory supplies the builder used by {@link #buildResponse()}
+     * @param toolInterceptionEnabled whether the subscriber validates intercepted tool arguments after an explicit successful finish reason
+     */
+    public SseEventProcessor(List<Tool> tools, ExtractionTags extractionTags, Supplier<TextChatResponse.Builder<?>> responseBuilderFactory,
+        boolean toolInterceptionEnabled) {
         this.extractionTags = extractionTags;
         this.responseBuilderFactory = responseBuilderFactory;
+        this.toolInterceptionEnabled = toolInterceptionEnabled;
     }
 
     /**
@@ -271,7 +286,7 @@ public class SseEventProcessor {
 
         // A trailing usage chunk can be the only terminal signal from some models.
         if (isNull(chunk.choices()) || chunk.choices().isEmpty())
-            return completePendingToolCalls();
+            return nonNull(chunk.usage()) ? completePendingToolCalls() : ProcessResult.empty();
 
         for (var message : chunk.choices()) {
             var choiceChunk = chunk.choices().size() == 1 ? chunk
@@ -297,7 +312,8 @@ public class SseEventProcessor {
                 int statusCode = new BigDecimal(status.toString()).intValueExact();
                 if (statusCode >= 400 && statusCode <= 599) {
                     var details = HttpUtils.parseErrorBody(statusCode, messageData, "application/json");
-                    return HttpUtils.mapWatsonxException(new WatsonxException(messageData, statusCode, details));
+                    var failure = new WatsonxException(messageData, statusCode, details);
+                    return isNull(details.errors()) || details.errors().isEmpty() ? failure : HttpUtils.mapWatsonxException(failure);
                 }
             }
         } catch (ArithmeticException | JsonException | NumberFormatException ignored) {}
@@ -361,15 +377,6 @@ public class SseEventProcessor {
 
                 if (nonNull(toolFetcher) && toolFetcher.isCompleted())
                     throw new IllegalStateException("Received a delta for completed tool index " + toolIndex + " in choice " + messageIndex);
-
-                // A higher index is the boundary for earlier valid calls. Incomplete arguments can still arrive interleaved.
-                if (isNull(finishReason) || FinishReason.STOP.value().equals(finishReason) || FinishReason.TOOL_CALLS.value().equals(finishReason)) {
-                    for (var previousTool : tools) {
-                        if (previousTool.getToolIndex() < toolIndex && !previousTool.isCompleted() && nonNull(previousTool.getName())
-                            && Json.isValidObjectOrEncodedObject(previousTool.build().toolCall().function().arguments()))
-                            completeToolCall(previousTool, events);
-                    }
-                }
 
                 if (isNull(toolFetcher)) {
                     toolFetcher = new StreamingToolFetcher(id, messageIndex, toolIndex);
@@ -438,35 +445,40 @@ public class SseEventProcessor {
      * Each tool call is emitted at most once, even when multiple terminal signals arrive. Choices stopped by a limit, cancellation, filtering or an
      * error retain their partial tool calls without emitting pending completion callbacks. Previously emitted completions remain delivered.
      * <p>
-     * Without a finish reason, all tool arguments in a choice must encode valid JSON objects, directly or as JSON strings, before that choice can
-     * complete. Truncated or invalid arguments remain in the final response without a finish reason or pending tool completion callbacks. Missing
-     * arguments are treated as an empty object.
+     * A tool must have a function name and valid JSON object arguments, directly or as a JSON string, to emit a completion event. If the provider
+     * omits the finish reason, all tools in the choice must meet those conditions before any can complete. Incomplete tool data remains in the final
+     * response. Missing arguments are treated as an empty object.
      *
      * @return tool completion events, or an empty result when no pending tool call can complete
      */
     public ProcessResult completePendingToolCalls() {
         var events = new ArrayList<CallbackEvent>();
-        for (var messageIndex : toolFetchers.keySet().stream().sorted().toList()) {
-            var tools = toolFetchers.get(messageIndex);
-            if (nonNull(tools) && !tools.isEmpty()) {
-                if (!finishReasons.containsKey(messageIndex)
-                    && !tools.stream().allMatch(tool -> Json.isValidObjectOrEncodedObject(tool.build().toolCall().function().arguments())))
-                    continue;
-                finishReasons.putIfAbsent(messageIndex, FinishReason.TOOL_CALLS.value());
-                completeToolCalls(messageIndex, events);
-            }
-        }
+        for (var messageIndex : toolFetchers.keySet().stream().sorted().toList())
+            completeToolCalls(messageIndex, events);
         return events.isEmpty() ? ProcessResult.empty() : ProcessResult.events(events);
     }
 
     private void completeToolCalls(int messageIndex, List<CallbackEvent> events) {
-        var finishReason = finishReasons.get(messageIndex);
-        if (nonNull(finishReason) && !FinishReason.STOP.value().equals(finishReason) && !FinishReason.TOOL_CALLS.value().equals(finishReason))
+        var tools = toolFetchers.get(messageIndex);
+        if (isNull(tools) || tools.isEmpty())
             return;
 
-        var tools = toolFetchers.get(messageIndex);
-        if (nonNull(tools))
-            tools.forEach(tool -> completeToolCall(tool, events));
+        var finishReason = finishReasons.get(messageIndex);
+        if (isNull(finishReason)) {
+            if (tools.stream().allMatch(SseEventProcessor::isCallable)) {
+                finishReasons.put(messageIndex, FinishReason.TOOL_CALLS.value());
+                tools.forEach(tool -> completeToolCall(tool, events));
+            }
+        } else if (FinishReason.STOP.value().equals(finishReason) || FinishReason.TOOL_CALLS.value().equals(finishReason)) {
+            for (var tool : tools) {
+                if (!tool.isCompleted() && (toolInterceptionEnabled ? nonNull(tool.getName()) : isCallable(tool)))
+                    completeToolCall(tool, events);
+            }
+        }
+    }
+
+    private static boolean isCallable(StreamingToolFetcher tool) {
+        return nonNull(tool.getName()) && Json.isValidObjectOrEncodedObject(tool.arguments());
     }
 
     /**

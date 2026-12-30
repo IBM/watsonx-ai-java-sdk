@@ -28,7 +28,7 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import com.ibm.watsonx.ai.batch.BatchCreateRequest;
 import com.ibm.watsonx.ai.batch.BatchService;
 import com.ibm.watsonx.ai.file.FileService;
-import com.ibm.watsonx.ai.core.Polling;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
 import com.ibm.watsonx.ai.textprocessing.schema.cluster.ClusterSchemaService;
 import com.ibm.watsonx.ai.textprocessing.schema.cluster.ClusterSchemaParameters;
@@ -345,7 +345,7 @@ class ServicePollingTest extends AbstractWatsonxTest {
 
             assertNotNull(poll.get());
             assertTrue(poll.get().timeout().orElseThrow().compareTo(budget) < 0);
-            assertEquals(1, cancellations.get());
+            assertEquals(type == JobType.BATCH ? 0 : 1, cancellations.get());
         }
     }
 

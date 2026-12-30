@@ -29,7 +29,7 @@ import com.ibm.watsonx.ai.core.Json;
 class DefaultChatSubscriberTest {
 
     @Test
-    void should_preserve_pending_tools_alongside_intercepted_early_completions() throws Exception {
+    void should_preserve_pending_tools_when_another_choice_completes() throws Exception {
         for (var finishReason : List.of("length", "error", "")) {
             var events = new ArrayList<String>();
             var interceptions = new AtomicInteger();
@@ -61,16 +61,19 @@ class DefaultChatSubscriberTest {
             });
             var subscriber = new DefaultChatSubscriber(new SseEventProcessor(List.of(), null, TextChatResponse::builder), handler);
             subscriber.onNext("""
-                data: {"id":"chat-1","choices":[{"index":0,"delta":{"tool_calls":[
-                  {"index":2,"id":"call-1","function":{"name":"plan_trip","arguments":"{}"}},
-                  {"index":7,"id":"call-2","function":{"name":"plan_trip","arguments":"{"}}]}}]}
+                data: {"id":"chat-1","choices":[
+                  {"index":0,"finish_reason":"stop","delta":{"tool_calls":[
+                    {"index":2,"id":"call-1","function":{"name":"plan_trip","arguments":"{}"}}]}},
+                  {"index":1,"delta":{"tool_calls":[
+                    {"index":7,"id":"call-2","function":{"name":"plan_trip","arguments":"{"}}]}}
+                ]}
                 """);
 
             // The first tool is available while generation of the second tool is still in progress.
             handler.awaitCallbacks().get(5, TimeUnit.SECONDS);
             assertEquals(List.of("partial:2", "tool:2", "partial:7"), events, finishReason);
             if (!finishReason.isEmpty())
-                subscriber.onNext("data: {\"choices\":[{\"index\":0,\"finish_reason\":\"" + finishReason + "\",\"delta\":{}}]}");
+                subscriber.onNext("data: {\"choices\":[{\"index\":1,\"finish_reason\":\"" + finishReason + "\",\"delta\":{}}]}");
             subscriber.onNext("data: [DONE]");
 
             var response = subscriber.onComplete().get(5, TimeUnit.SECONDS);
@@ -78,11 +81,13 @@ class DefaultChatSubscriberTest {
             assertEquals(List.of("partial:2", "tool:2", "partial:7", "response"), events, finishReason);
             assertEquals(1, interceptions.get(), finishReason);
             assertSame(response, completed.get(), finishReason);
-            assertEquals(finishReason.isEmpty() ? null : finishReason, response.choices().get(0).finishReason(), finishReason);
-            var tools = response.choices().get(0).message().toolCalls();
-            assertEquals(List.of(2, 7), tools.stream().map(tool -> tool.index()).toList(), finishReason);
-            assertEquals("{\"city\":\"Rome\"}", tools.get(0).function().arguments(), finishReason);
-            assertEquals("{", tools.get(1).function().arguments(), finishReason);
+            assertEquals(finishReason.isEmpty() ? null : finishReason, response.choices().get(1).finishReason(), finishReason);
+            var completedTool = response.choices().get(0).message().toolCalls().get(0);
+            var pendingTool = response.choices().get(1).message().toolCalls().get(0);
+            assertEquals(2, completedTool.index(), finishReason);
+            assertEquals(7, pendingTool.index(), finishReason);
+            assertEquals("{\"city\":\"Rome\"}", completedTool.function().arguments(), finishReason);
+            assertEquals("{", pendingTool.function().arguments(), finishReason);
         }
     }
 

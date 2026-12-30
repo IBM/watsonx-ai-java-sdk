@@ -64,6 +64,8 @@ import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -2510,7 +2512,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
     }
 
     @Test
-    void should_deliver_partial_tool_calls_before_the_complete_tool_call() {
+    void should_deliver_interleaved_tool_fragments_before_completing_the_calls() {
 
         when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
         wireMock.stubFor(post("/ml/v1/text/chat_stream?version=%s".formatted(API_VERSION))
@@ -2526,19 +2528,19 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
 
                         id: 2
                         event: message
-                        data: {"id":"36e24c3f72494eac9a4f3b3930aeb757","object":"chat.completion.chunk","model_id":"mistral-large-2512","model":"mistral-large-2512","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"id":"oDvEIPEBZ","function":{"name":"get_current_time","arguments":"{\\"country\\": "}}]}}],"created":1765110996,"model_version":"1.0.0","created_at":"2025-12-07T12:36:36.303Z"}
+                        data: {"id":"36e24c3f72494eac9a4f3b3930aeb757","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"oDvEIPEBZ","function":{"name":"get_current_time","arguments":""}},{"index":1,"id":"ADvEIPEBZ","function":{"name":"get_current_time","arguments":"{\\"country\\": "}}]}}]}
 
                         id: 3
                         event: message
-                        data: {"id":"36e24c3f72494eac9a4f3b3930aeb757","object":"chat.completion.chunk","model_id":"mistral-large-2512","model":"mistral-large-2512","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"Italy\\"}"}}]}}],"created":1765110996,"model_version":"1.0.0","created_at":"2025-12-07T12:36:36.304Z"}
+                        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"country\\": "}}]}}]}
 
                         id: 4
                         event: message
-                        data: {"id":"36e24c3f72494eac9a4f3b3930aeb757","object":"chat.completion.chunk","model_id":"mistral-large-2512","model":"mistral-large-2512","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":1,"id":"ADvEIPEBZ","function":{"name":"get_current_time","arguments":"{\\"country\\": "}}]}}],"created":1765110996,"model_version":"1.0.0","created_at":"2025-12-07T12:36:36.305Z"}
+                        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"\\"Germany\\"}"}}]}}]}
 
                         id: 5
                         event: message
-                        data: {"id":"36e24c3f72494eac9a4f3b3930aeb757","object":"chat.completion.chunk","model_id":"mistral-large-2512","model":"mistral-large-2512","choices":[{"index":0,"finish_reason":"tool_calls","delta":{"tool_calls":[{"index":1,"function":{"arguments":"\\"Germany\\"}"}}]}}],"created":1765110996,"model_version":"1.0.0","created_at":"2025-12-07T12:36:36.306Z","usage":{"completion_tokens":23,"prompt_tokens":76,"total_tokens":99}}
+                        data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"Italy\\"}"}}]}}]}
                         """)));
 
         var chatService = ChatService.builder()
@@ -2551,7 +2553,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         List<String> events = Collections.synchronizedList(new ArrayList<String>());
         CompletableFuture<ChatResponse> future = new CompletableFuture<>();
 
-        chatService.chatStreaming("Message", new ChatHandler() {
+        var response = chatService.chatStreaming("Message", new ChatHandler() {
 
             @Override
             public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {}
@@ -2572,15 +2574,15 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
             }
 
             @Override
-            public void onError(Throwable error) {}
+            public void onError(Throwable error) {
+                future.completeExceptionally(error);
+            }
         });
 
         var chatResponse = assertDoesNotThrow(() -> future.get(5, TimeUnit.SECONDS));
+        assertEquals(chatResponse, assertDoesNotThrow(() -> response.get(5, TimeUnit.SECONDS)));
 
-        assertEquals(2, events.stream().filter("partial(0)"::equals).count(), events::toString);
-        assertEquals(2, events.stream().filter("partial(1)"::equals).count(), events::toString);
-        assertTrue(events.lastIndexOf("partial(0)") < events.indexOf("complete(0)"), events::toString);
-        assertTrue(events.lastIndexOf("partial(1)") < events.indexOf("complete(1)"), events::toString);
+        assertEquals(List.of("partial(1)", "partial(0)", "partial(1)", "partial(0)", "complete(0)", "complete(1)"), events);
 
         var toolCalls = chatResponse.toAssistantMessage().toolCalls();
         assertEquals(2, toolCalls.size());
@@ -2996,7 +2998,6 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         wireMock.stubFor(post("/ml/v1/text/chat?version=%s".formatted(API_VERSION))
             .willReturn(aResponse()
                 .withStatus(200)
-                .withFixedDelay(3000)
                 .withBody(
                     """
                         {
@@ -3114,7 +3115,6 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         wireMock.stubFor(post("/ml/v1/text/chat?version=%s".formatted(API_VERSION))
             .willReturn(aResponse()
                 .withStatus(200)
-                .withFixedDelay(3000)
                 .withBody(
                     """
                         {
@@ -3241,7 +3241,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
 
                         id: 2
                         event: message
-                        data: {"id":"chatcmpl-xyz","object":"chat.completion.chunk","model_id":"ibm/granite-4-h-small","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"id":"chatcmpl-tool-1","type":"function","function":{"name":"get_current_time","arguments":"{"}}]}}]}
+                        data: {"id":"chatcmpl-xyz","object":"chat.completion.chunk","model_id":"ibm/granite-4-h-small","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"id":"chatcmpl-tool-1","type":"function","function":{"name":"get_current_time","arguments":"{}"}}]}}]}
 
                         id: 3
                         event: message
@@ -3263,52 +3263,43 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
             .baseUrl(URI.create("http://localhost:%s".formatted(wireMock.getPort())))
             .build();
 
-        CountDownLatch latch = new CountDownLatch(6);
-        chatService.chatStreaming("message", new ChatHandler() {
+        Map<String, String> threads = new ConcurrentHashMap<>();
+        assertDoesNotThrow(() -> chatService.chatStreaming("message", new ChatHandler() {
 
             @Override
             public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                assertFalse(isVirtual());
-                latch.countDown();
+                threads.put("onPartialResponse", Thread.currentThread().getName());
             }
 
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
-                assertFalse(isVirtual());
-                assertTrue(Thread.currentThread().getName().startsWith("io-thread"));
-                latch.countDown();
+                threads.put("onCompleteResponse", Thread.currentThread().getName());
             }
 
             @Override
             public void onError(Throwable error) {
-                assertFalse(isVirtual());
-                assertTrue(Thread.currentThread().getName().startsWith("io-thread"));
-                latch.countDown();
+                threads.put("onError", Thread.currentThread().getName());
             }
 
             @Override
             public void onCompleteToolCall(CompletedToolCall completeToolCall) {
-                assertFalse(isVirtual());
-                assertTrue(Thread.currentThread().getName().startsWith("io-thread"));
-                latch.countDown();
+                threads.put("onCompleteToolCall", Thread.currentThread().getName());
             }
 
             @Override
             public void onPartialThinking(String partialThinking, PartialChatResponse partialChatResponse) {
-                assertFalse(isVirtual());
-                assertTrue(Thread.currentThread().getName().startsWith("io-thread"));
-                latch.countDown();
+                threads.put("onPartialThinking", Thread.currentThread().getName());
             }
 
             @Override
             public void onPartialToolCall(PartialToolCall partialToolCall) {
-                assertFalse(isVirtual());
-                assertTrue(Thread.currentThread().getName().startsWith("io-thread"));
-                latch.countDown();
+                threads.put("onPartialToolCall", Thread.currentThread().getName());
             }
-        });
+        }).get(5, TimeUnit.SECONDS));
 
-        assertDoesNotThrow(() -> latch.await(3, TimeUnit.SECONDS));
+        assertEquals(Set.of("onPartialResponse", "onPartialThinking", "onPartialToolCall", "onCompleteToolCall", "onCompleteResponse"),
+            threads.keySet(), threads.toString());
+        threads.forEach((callback, thread) -> assertTrue(thread.startsWith("thread-"), callback + " ran on " + thread));
     }
 
     @Test
@@ -3327,7 +3318,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
 
                         id: 2
                         event: message
-                        data: {"id":"chatcmpl-xyz","object":"chat.completion.chunk","model_id":"ibm/granite-4-h-small","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"id":"chatcmpl-tool-1","type":"function","function":{"name":"get_current_time","arguments":"{"}}]}}]}
+                        data: {"id":"chatcmpl-xyz","object":"chat.completion.chunk","model_id":"ibm/granite-4-h-small","choices":[{"index":0,"finish_reason":null,"delta":{"tool_calls":[{"index":0,"id":"chatcmpl-tool-1","type":"function","function":{"name":"get_current_time","arguments":"{}"}}]}}]}
 
                         id: 3
                         event: message
@@ -3349,47 +3340,43 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
             .baseUrl(URI.create("http://localhost:%s".formatted(wireMock.getPort())))
             .build();
 
-        CountDownLatch latch = new CountDownLatch(6);
-        chatService.chatStreaming("message", new ChatHandler() {
+        Map<String, String> threads = new ConcurrentHashMap<>();
+        assertDoesNotThrow(() -> chatService.chatStreaming("message", new ChatHandler() {
 
             @Override
             public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onPartialResponse", Thread.currentThread().getName());
             }
 
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onCompleteResponse", Thread.currentThread().getName());
             }
 
             @Override
             public void onError(Throwable error) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onError", Thread.currentThread().getName());
             }
 
             @Override
             public void onCompleteToolCall(CompletedToolCall completeToolCall) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onCompleteToolCall", Thread.currentThread().getName());
             }
 
             @Override
             public void onPartialThinking(String partialThinking, PartialChatResponse partialChatResponse) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onPartialThinking", Thread.currentThread().getName());
             }
 
             @Override
             public void onPartialToolCall(PartialToolCall partialToolCall) {
-                assertTrue(isVirtual());
-                latch.countDown();
+                threads.put("onPartialToolCall", Thread.currentThread().getName());
             }
-        });
+        }).get(5, TimeUnit.SECONDS));
 
-        assertDoesNotThrow(() -> latch.await(3, TimeUnit.SECONDS));
+        assertEquals(Set.of("onPartialResponse", "onPartialThinking", "onPartialToolCall", "onCompleteToolCall", "onCompleteResponse"),
+            threads.keySet(), threads.toString());
+        threads.forEach((callback, thread) -> assertTrue(thread.startsWith("virtual-thread-"), callback + " ran on " + thread));
     }
 
     @Test
@@ -3605,7 +3592,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
                 try {
-                    Thread.sleep(3000);
+                    Thread.sleep(300);
                     onCompleteResponse.set(completeResponse);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
@@ -3630,8 +3617,9 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         assertNotNull(onCompleteResponse.get());
     }
 
-    @Test
-    void should_not_invoke_onError_when_toolInterceptor_catches_exception() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void should_complete_malformed_tool_call_only_after_interceptor_repairs_arguments(boolean repair) {
 
         when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
 
@@ -3662,7 +3650,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
                     return fc;
                 } catch (Exception e) {
                     interceptorCaughtException.set(true);
-                    return fc.withArguments("{}");
+                    return repair ? fc.withArguments("{}") : fc;
                 }
             })
             .build();
@@ -3670,19 +3658,17 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         var mockChatHandler = mock(ChatHandler.class);
         when(mockChatHandler.failOnFirstError()).thenReturn(true);
 
-        CountDownLatch latch = new CountDownLatch(1);
-
-        doAnswer(invocation -> {
-            latch.countDown();
-            return null;
-        }).when(mockChatHandler).onCompleteResponse(any());
-
-        chatService.chatStreaming("Hello", mockChatHandler).join();
-        assertTrue(latch.await(5, TimeUnit.SECONDS));
+        var response = chatService.chatStreaming("Hello", mockChatHandler).join();
         assertTrue(interceptorCaughtException.get());
         verify(mockChatHandler, never()).onError(any());
-        verify(mockChatHandler).onCompleteResponse(any());
-        verify(mockChatHandler).onCompleteToolCall(argThat(toolCall -> toolCall.toolCall().function().arguments().equals("{}")));
+        verify(mockChatHandler).onCompleteResponse(response);
+        if (repair) {
+            verify(mockChatHandler).onCompleteToolCall(argThat(toolCall -> toolCall.toolCall().function().arguments().equals("{}")));
+        } else {
+            verify(mockChatHandler, never()).onCompleteToolCall(any());
+        }
+        assertEquals(FinishReason.TOOL_CALLS, response.finishReason());
+        assertEquals(repair ? "{}" : "invalid json {", response.toAssistantMessage().toolCalls().get(0).function().arguments());
     }
 
     @Test

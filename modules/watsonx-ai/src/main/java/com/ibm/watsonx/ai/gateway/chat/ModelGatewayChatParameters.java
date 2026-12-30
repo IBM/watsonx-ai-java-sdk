@@ -4,9 +4,10 @@
  */
 package com.ibm.watsonx.ai.gateway.chat;
 
-import static com.ibm.watsonx.ai.core.ImmutableCollections.copy;
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copy;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,7 +155,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
     private final Boolean store;
     private final StreamOptions streamOptions;
     private final Router router;
-    private final Integer maxTokens;
     private final String user;
 
     private ModelGatewayChatParameters(Builder builder) {
@@ -169,7 +169,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
         store = builder.store;
         streamOptions = builder.streamOptions;
         router = builder.router;
-        maxTokens = builder.maxTokens;
         user = builder.user;
     }
 
@@ -264,17 +263,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
     }
 
     /**
-     * Returns the legacy maximum number of tokens. Deprecated in favor of {@link #maxCompletionTokens()}.
-     *
-     * @return the legacy max tokens, or {@code null} if not set
-     * @deprecated use {@link #maxCompletionTokens()} instead
-     */
-    @Deprecated
-    public Integer maxTokens() {
-        return maxTokens;
-    }
-
-    /**
      * Returns the end-user identifier for abuse monitoring.
      *
      * @return the user identifier
@@ -313,11 +301,10 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
             .store(store)
             .streamOptions(streamOptions)
             .router(router)
-            .maxTokens(maxTokens)
             .user(user);
 
         if (timeLimit != null)
-            b.timeLimit(java.time.Duration.ofMillis(timeLimit));
+            b.timeLimit(Duration.ofMillis(timeLimit));
 
         if (toolChoiceOption != null)
             b.toolChoiceOption(BaseChatParameters.ToolChoiceOption.fromValue(toolChoiceOption));
@@ -387,7 +374,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
         private Boolean store;
         private StreamOptions streamOptions;
         private Router router;
-        private Integer maxTokens;
         private String user;
 
         private Builder() {}
@@ -513,19 +499,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
         }
 
         /**
-         * Sets the legacy maximum tokens limit.
-         *
-         * @param maxTokens the maximum number of tokens
-         * @return this builder instance
-         * @deprecated use {@link #maxCompletionTokens(Integer)} instead
-         */
-        @Deprecated
-        public Builder maxTokens(Integer maxTokens) {
-            this.maxTokens = maxTokens;
-            return this;
-        }
-
-        /**
          * Sets the end-user identifier for abuse monitoring.
          *
          * @param user the user identifier
@@ -614,7 +587,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
         result = prime * result + ((store == null) ? 0 : store.hashCode());
         result = prime * result + ((streamOptions == null) ? 0 : streamOptions.hashCode());
         result = prime * result + ((router == null) ? 0 : router.hashCode());
-        result = prime * result + ((maxTokens == null) ? 0 : maxTokens.hashCode());
         result = prime * result + ((user == null) ? 0 : user.hashCode());
         return result;
     }
@@ -676,11 +648,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
                 return false;
         } else if (!router.equals(other.router))
             return false;
-        if (maxTokens == null) {
-            if (other.maxTokens != null)
-                return false;
-        } else if (!maxTokens.equals(other.maxTokens))
-            return false;
         if (user == null) {
             if (other.user != null)
                 return false;
@@ -698,7 +665,6 @@ public final class ModelGatewayChatParameters extends BaseChatParameters {
             + ", responseFormat=" + responseFormat + ", jsonSchema=" + jsonSchema + ", audio=" + audio + ", metadata=" + metadata + ", modalities="
             + modalities
             + ", parallelToolCalls=" + parallelToolCalls + ", prediction=" + prediction + ", reasoningEffort=" + reasoningEffort + ", serviceTier="
-            + serviceTier + ", store=" + store + ", streamOptions=" + streamOptions + ", router=" + router + ", maxTokens=" + maxTokens
-            + ", user=" + user + "]";
+            + serviceTier + ", store=" + store + ", streamOptions=" + streamOptions + ", router=" + router + ", user=" + user + "]";
     }
 }

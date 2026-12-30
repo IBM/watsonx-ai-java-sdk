@@ -25,7 +25,9 @@ import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -108,11 +110,25 @@ public abstract class AbstractWatsonxTest {
             var response = operation.get();
             assertDoesNotThrow(() -> started.get(5, TimeUnit.SECONDS));
 
-            assertTrue(response.cancel(true));
-
-            assertDoesNotThrow(() -> transport.handle((r, t) -> null).get(5, TimeUnit.SECONDS));
-            assertTrue(transport.isCancelled());
-            assertThrows(CancellationException.class, response::join);
+            var enteredCallback = new CountDownLatch(1);
+            var releaseCallback = new CountDownLatch(1);
+            var worker = Executors.newSingleThreadExecutor();
+            response.whenComplete((r, t) -> {
+                enteredCallback.countDown();
+                assertDoesNotThrow(() -> releaseCallback.await());
+            });
+            try {
+                var cancelling = worker.submit(() -> response.cancel(true));
+                assertDoesNotThrow(() -> assertTrue(enteredCallback.await(5, TimeUnit.SECONDS)));
+                assertDoesNotThrow(() -> transport.handle((r, t) -> null).get(5, TimeUnit.SECONDS));
+                assertTrue(transport.isCancelled());
+                assertThrows(CancellationException.class, response::join);
+                releaseCallback.countDown();
+                assertTrue(assertDoesNotThrow(() -> cancelling.get(5, TimeUnit.SECONDS)));
+            } finally {
+                releaseCallback.countDown();
+                worker.shutdownNow();
+            }
         });
     }
 

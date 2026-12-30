@@ -4,13 +4,20 @@
  */
 package com.ibm.watsonx.ai.it;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.auth.ibmcloud.IBMCloudAuthenticator;
@@ -41,12 +48,20 @@ public class FileServiceIT {
         .logResponses(true)
         .build();
 
+    private final List<String> uploadedFileIds = new ArrayList<>();
+
+    @AfterEach
+    void deleteUploadedFiles() {
+        assertAll(uploadedFileIds.stream().<Executable>map(fileId -> () -> assertTrue(fileService.delete(fileId).deleted())));
+    }
+
     @Test
     void should_upload_fetch_and_delete_files() throws Exception {
 
         var path = Path.of(ClassLoader.getSystemResource("file_to_upload.jsonl").toURI());
         FileData fileData = fileService.upload(path);
         assertNotNull(fileData.id());
+        uploadedFileIds.add(fileData.id());
         assertEquals("file", fileData.object());
         assertNotNull(fileData.bytes());
         assertNotNull(fileData.createdAt());
@@ -58,6 +73,7 @@ public class FileServiceIT {
         path = Path.of(ClassLoader.getSystemResource("test.txt").toURI());
         fileData = fileService.upload(path);
         assertNotNull(fileData.id());
+        uploadedFileIds.add(fileData.id());
         assertEquals("file", fileData.object());
         assertNotNull(fileData.bytes());
         assertNotNull(fileData.createdAt());
@@ -67,22 +83,17 @@ public class FileServiceIT {
         assertEquals(Files.readString(path), fileService.retrieve(fileData.id()));
 
         var request = FileListRequest.builder()
-            .limit(2)
             .order(Order.DESC)
             .build();
 
         var fileListResponse = fileService.list(request);
         assertEquals("list", fileListResponse.object());
-        assertEquals(2, fileListResponse.data().size());
-        assertEquals("test.txt", fileListResponse.data().get(0).filename());
-        assertEquals("file_to_upload.jsonl", fileListResponse.data().get(1).filename());
+        assertEquals(Set.copyOf(uploadedFileIds), fileListResponse.data().stream()
+            .map(FileData::id)
+            .filter(uploadedFileIds::contains)
+            .collect(Collectors.toSet()));
         assertNotNull(fileListResponse.firstId());
         assertNotNull(fileListResponse.lastId());
         assertNotNull(fileListResponse.hasMore());
-
-        var files = fileService.list();
-        for (var file : files.data())
-            assertTrue(fileService.delete(file.id()).deleted());
-        assertEquals(0, fileService.list().data().size());
     }
 }

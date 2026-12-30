@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.gateway.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -228,6 +229,8 @@ public class ModelGatewayChatRoundTripTest {
         JSONAssert.assertEquals(EXPECTED, json, true);
         assertFalse(json.contains("time_limit"));
         assertFalse(json.contains("timeLimit"));
+        assertFalse(json.contains("\"max_tokens\""));
+        assertFalse(json.contains("maxTokens"));
     }
 
     @Test
@@ -249,6 +252,46 @@ public class ModelGatewayChatRoundTripTest {
 
         var roundTripped = Json.fromJson(Json.toJson(request), ModelGatewayTextChatRequest.class);
         assertEquals(request, roundTripped);
+    }
+
+    @Test
+    void should_read_legacy_max_tokens_and_serialize_the_canonical_property() {
+        var request = Json.fromJson("""
+            {"model": "gpt-4o", "max_tokens": 128}
+            """, ModelGatewayTextChatRequest.class);
+
+        assertEquals(128, request.maxCompletionTokens());
+        var json = Json.toJson(request);
+        JSONAssert.assertEquals("""
+            {"model": "gpt-4o", "max_completion_tokens": 128}
+            """, json, true);
+        assertEquals(request, Json.fromJson(json, ModelGatewayTextChatRequest.class));
+    }
+
+    @Test
+    void should_prefer_the_canonical_token_limit_in_either_json_property_order() {
+        var legacyFirst = Json.fromJson("""
+            {"max_tokens": 128, "max_completion_tokens": 256}
+            """, ModelGatewayTextChatRequest.class);
+        var canonicalFirst = Json.fromJson("""
+            {"max_completion_tokens": 256, "max_tokens": 128}
+            """, ModelGatewayTextChatRequest.class);
+
+        assertEquals(256, legacyFirst.maxCompletionTokens());
+        assertEquals(legacyFirst, canonicalFirst);
+    }
+
+    @Test
+    void should_prefer_an_explicit_null_canonical_token_limit_in_either_json_property_order() {
+        var legacyFirst = Json.fromJson("""
+            {"max_tokens": 128, "max_completion_tokens": null}
+            """, ModelGatewayTextChatRequest.class);
+        var canonicalFirst = Json.fromJson("""
+            {"max_completion_tokens": null, "max_tokens": 128}
+            """, ModelGatewayTextChatRequest.class);
+
+        assertNull(legacyFirst.maxCompletionTokens());
+        assertEquals(legacyFirst, canonicalFirst);
     }
 
     @Test

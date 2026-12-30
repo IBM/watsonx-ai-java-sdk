@@ -84,7 +84,6 @@ public class ModelGatewayChatUtility {
             .logprobs(getOrDefault(parameters.logprobs(), defaults.logprobs()))
             .topLogprobs(getOrDefault(parameters.topLogprobs(), defaults.topLogprobs()))
             .maxCompletionTokens(getOrDefault(parameters.maxCompletionTokens(), defaults.maxCompletionTokens()))
-            .maxTokens(getOrDefault(parameters.maxTokens(), defaults.maxTokens()))
             .n(getOrDefault(parameters.n(), defaults.n()))
             .presencePenalty(getOrDefault(parameters.presencePenalty(), defaults.presencePenalty()))
             .seed(getOrDefault(parameters.seed(), defaults.seed()))

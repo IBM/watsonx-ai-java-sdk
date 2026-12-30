@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -43,6 +45,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -100,13 +104,16 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
         cosServer.resetAll();
         watsonxServer.resetAll();
         when(mockAuthenticator.token()).thenReturn("token");
-        createSchemaService = CreateSchemaService.builder()
+        createSchemaService = serviceBuilder().build();
+    }
+
+    private CreateSchemaService.Builder serviceBuilder() {
+        return CreateSchemaService.builder()
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .cosUrl("http://localhost:%s".formatted(cosServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(CosReference.of("connection_id", "my-bucket"))
-            .build();
+            .documentReference(CosReference.of("connection_id", "my-bucket"));
     }
 
     @Test
@@ -124,21 +131,40 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
         cosServer.verify(2, putRequestedFor(urlEqualTo(path)).withRequestBody(equalTo(content)));
     }
 
-    @Test
-    void should_remove_input_from_overridden_bucket_when_start_fails() throws Exception {
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+    @ParameterizedTest
+    @ValueSource(ints = { 400, 500 })
+    void should_keep_the_referenced_input_when_start_fails(int status) {
+        var cosAuthenticator = mock(Authenticator.class);
+        var service = serviceBuilder().cosAuthenticator(cosAuthenticator).build();
         watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/schemas/create"))
-            .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+            .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json")
                 .withBody("{\"errors\":[{\"code\":\"invalid_request\",\"message\":\"Cannot start job\"}]}")));
-        cosServer.stubFor(delete("/override-bucket/document.pdf").willReturn(aResponse().withStatus(204)));
         var parameters = CreateSchemaParameters.builder().documentReference(CosReference.of("connection", "override-bucket"))
             .removeUploadedFile(true).build();
 
-        assertThrows(WatsonxException.class, () -> createSchemaService.createSchemaAndFetch("document.pdf", parameters));
+        assertEquals(status, assertThrows(WatsonxException.class, () -> service.createSchemaAndFetch("document.pdf", parameters)).statusCode());
 
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/override-bucket/document.pdf")), 1);
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/override-bucket/document.pdf")));
-        cosServer.verify(0, deleteRequestedFor(urlEqualTo("/my-bucket/document.pdf")));
+        watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create")));
+        verify(cosAuthenticator, never()).tokenAsync();
+    }
+
+    @Test
+    void should_keep_the_referenced_input_when_polling_and_cancellation_fail() throws Exception {
+        var cosAuthenticator = mock(Authenticator.class);
+        var service = serviceBuilder().cosAuthenticator(cosAuthenticator).build();
+        var job = Files.readString(Path.of(ClassLoader.getSystemResource("create_schema_job.json").toURI()));
+        watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/schemas/create"))
+            .willReturn(aResponse().withStatus(200).withBody(job.formatted("running"))));
+        var jobUrl = urlPathEqualTo("/ml/v1/text/schemas/create/id");
+        watsonxServer.stubFor(get(jobUrl).willReturn(aResponse().withStatus(500).withBody("Polling failed")));
+        watsonxServer.stubFor(delete(jobUrl).willReturn(aResponse().withStatus(500).withBody("Cancellation failed")));
+        var parameters = CreateSchemaParameters.builder().removeUploadedFile(true).build();
+
+        assertEquals("Polling failed", assertThrows(WatsonxException.class, () -> service.createSchemaAndFetch("document.pdf", parameters))
+            .getMessage());
+
+        watsonxServer.verify(1, deleteRequestedFor(jobUrl));
+        verify(cosAuthenticator, never()).tokenAsync();
     }
 
     @Test
@@ -735,7 +761,8 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
     @Test
     void should_throw_exception_when_create_schema_timeout_exceeded() throws Exception {
 
-        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+        var cosAuthenticator = mock(Authenticator.class);
+        var service = serviceBuilder().cosAuthenticator(cosAuthenticator).build();
         var JOB = Files.readString(Path.of(ClassLoader.getSystemResource("create_schema_job.json").toURI()));
 
         watsonxServer.stubFor(post("/ml/v1/text/schemas/create?version=%s".formatted(API_VERSION))
@@ -779,10 +806,6 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
                     .withStatus(204)
                 ));
 
-        cosServer.stubFor(delete("/%s/%s".formatted("my-bucket", "test.pdf"))
-            .withHeader("Authorization", equalTo("Bearer token"))
-            .willReturn(aResponse().withStatus(200)));
-
         CreateSchemaParameters parameters = CreateSchemaParameters.builder()
             .timeout(Duration.ofMillis(100))
             .removeUploadedFile(true)
@@ -790,16 +813,16 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
 
         var ex = assertThrows(
             CreateSchemaException.class,
-            () -> createSchemaService.createSchemaAndFetch("test.pdf", parameters));
+            () -> service.createSchemaAndFetch("test.pdf", parameters));
 
         assertEquals("timeout", ex.code());
         assertEquals("Execution to create schema for test.pdf file took longer than the timeout set by 100 milliseconds",
             ex.getMessage());
 
-        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))), 1);
         watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create")));
         watsonxServer.verify(0, getRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create/id")));
-        cosServer.verify(1, deleteRequestedFor(urlEqualTo("/%s/%s".formatted("my-bucket", "test.pdf"))));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create/id")));
+        verify(cosAuthenticator, never()).tokenAsync();
     }
 
     @Test

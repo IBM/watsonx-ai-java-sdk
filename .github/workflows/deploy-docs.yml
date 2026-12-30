@@ -2,9 +2,8 @@ name: Deploy GitHub Pages
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "*"
+  release:
+    types: [published]
 
 permissions:
   contents: read
