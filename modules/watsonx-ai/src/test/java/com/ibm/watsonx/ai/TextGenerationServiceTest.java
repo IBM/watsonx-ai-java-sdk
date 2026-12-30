@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.net.URI;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -64,6 +66,7 @@ import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.Result;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.TokenInfo;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.TopTokenInfo;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationService;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationSubscriber;
 import com.ibm.watsonx.ai.textgeneration.TextRequest;
 import com.ibm.watsonx.ai.utils.HttpUtils;
 
@@ -368,6 +371,44 @@ public class TextGenerationServiceTest extends AbstractWatsonxTest {
             assertFalse(HttpUtils.bodyPublisherToString(mockHttpRequest).contains("prompt_variables"));
             assertEquals(mockHttpRequest.getValue().headers().firstValue(TRANSACTION_ID_HEADER).orElse(null), "my-transaction-id");
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_use_a_request_space_and_leave_prompt_variables_available_for_reuse(boolean streaming) throws Exception {
+        var endpoint = streaming ? "generation_stream" : "generation";
+        var path = "/ml/v1/text/%s?version=%s".formatted(endpoint, API_VERSION);
+        var expectedBody = """
+            {"model_id":"model","space_id":"request-space","input":"Hello","parameters":{}}
+            """;
+        var response = streaming ? "data: {\"results\":[{\"generated_text\":\"Hi\"}]}\n\n" : "{}";
+        wireMock.stubFor(post(path).withRequestBody(equalToJson(expectedBody)).willReturn(aResponse().withStatus(200).withBody(response)));
+        when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+
+        var parameters = TextGenerationParameters.builder().spaceId("request-space").promptVariables(Map.of("name", "Ada")).build();
+        var service = TextGenerationService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl()).authenticator(mockAuthenticator)
+            .projectId("service-project").modelId("model").build();
+
+        if (streaming)
+            service.generateStreaming("Hello", parameters, mock(TextGenerationHandler.class)).get(5, TimeUnit.SECONDS);
+        else
+            service.generate("Hello", parameters);
+
+        assertEquals(Map.of("name", "Ada"), parameters.promptVariables());
+        assertEquals(parameters.promptVariables(), parameters.toSanitized().promptVariables());
+    }
+
+    @Test
+    void should_read_sse_data_with_or_without_a_space_and_preserve_the_full_payload() {
+        var handler = mock(TextGenerationHandler.class);
+        var subscriber = TextGenerationSubscriber.createSubscriber(handler);
+
+        subscriber.onNext("data:");
+        subscriber.onNext("data: {\"results\":[{\"generated_text\":\"data: example\"}]}");
+        subscriber.onNext("data:{\"results\":[{\"generated_text\":\" more text\"}]}");
+
+        verify(handler).onPartialResponse("data: example");
+        verify(handler).onPartialResponse(" more text");
     }
 
     @ParameterizedTest

@@ -79,12 +79,17 @@ public interface TextGenerationSubscriber {
                 if (!partialMessage.startsWith("data:"))
                     return;
 
-                var messageData = partialMessage.split("data: ")[1];
+                var messageData = partialMessage.substring("data:".length());
+                if (messageData.startsWith(" "))
+                    messageData = messageData.substring(1);
 
                 if (pendingSSEError) {
                     pendingSSEError = false;
                     throw new RuntimeException(messageData);
                 }
+
+                if (messageData.isBlank())
+                    return;
 
                 var chunk = Json.fromJson(messageData, TextGenerationResponse.class);
 

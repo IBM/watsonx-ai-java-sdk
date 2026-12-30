@@ -7,7 +7,7 @@ package com.ibm.watsonx.ai.textgeneration;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
-import static java.util.Optional.ofNullable;
+import static java.util.Objects.requireNonNullElseGet;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,53 +58,17 @@ public class TextGenerationService extends ModelService implements TextGeneratio
     @Override
     public TextGenerationResponse generate(TextGenerationRequest textGenerationRequest) {
         requireNonNull(textGenerationRequest, "textGenerationRequest cannot be null");
-
-        if (nonNull(textGenerationRequest.deploymentId()))
-            logger.info("The deploymentId parameter can not be used with the TextGenerationService. Use the DeploymentService instead");
-
-        var input = requireNonNull(textGenerationRequest.input(), "input cannot be null");
-        var moderation = textGenerationRequest.moderation();
-        var parameters = requireNonNullElse(textGenerationRequest.parameters(), TextGenerationParameters.builder().build());
-
-        if (nonNull(parameters.promptVariables())) {
-            parameters.setPromptVariables(null);
-            logger.warn("Prompt variables are not supported in Text Generation service");
-        }
-
-        var projectSpace = resolveProjectSpace(parameters);
-        var projectId = projectSpace.projectId();
-        var spaceId = projectSpace.spaceId();
-        var modelId = requireNonNullElse(parameters.modelId(), this.modelId);
-
-        var textGenRequest =
-            new TextRequest(modelId, spaceId, projectId, input, parameters.toSanitized(), moderation);
-
-        return client.generate(parameters.transactionId(), textGenRequest);
+        var parameters = requireNonNullElseGet(textGenerationRequest.parameters(), () -> TextGenerationParameters.builder().build());
+        var request = buildTextRequest(textGenerationRequest, parameters, textGenerationRequest.moderation());
+        return client.generate(parameters.transactionId(), request);
     }
 
     @Override
     public CompletableFuture<Void> generateStreaming(TextGenerationRequest textGenerationRequest, TextGenerationHandler handler) {
         requireNonNull(textGenerationRequest, "textGenerationRequest cannot be null");
-
-        if (nonNull(textGenerationRequest.deploymentId()))
-            logger.info("The deploymentId parameter can not be used with the TextGenerationService. Use the DeploymentService instead");
-
-        var input = requireNonNull(textGenerationRequest.input(), "input cannot be null");
-        var parameters = requireNonNullElse(textGenerationRequest.parameters(), TextGenerationParameters.builder().build());
-
-        if (nonNull(parameters.promptVariables())) {
-            parameters.setPromptVariables(null);
-            logger.warn("Prompt variables are not supported in Text Generation service");
-        }
-
-        var modelId = requireNonNullElse(parameters.modelId(), this.modelId);
-        var projectId = ofNullable(parameters.projectId()).orElse(this.projectId);
-        var spaceId = ofNullable(parameters.spaceId()).orElse(this.spaceId);
-
-        var textGenRequest =
-            new TextRequest(modelId, spaceId, projectId, input, parameters.toSanitized(), null);
-
-        return client.generateStreaming(parameters.transactionId(), textGenRequest, handler);
+        var parameters = requireNonNullElseGet(textGenerationRequest.parameters(), () -> TextGenerationParameters.builder().build());
+        var request = buildTextRequest(textGenerationRequest, parameters, null);
+        return client.generateStreaming(parameters.transactionId(), request, handler);
     }
 
     /**
@@ -180,6 +144,19 @@ public class TextGenerationService extends ModelService implements TextGeneratio
                 .parameters(parameters)
                 .build(),
             handler);
+    }
+
+    private TextRequest buildTextRequest(TextGenerationRequest request, TextGenerationParameters parameters, Moderation moderation) {
+        if (nonNull(request.deploymentId()))
+            logger.info("The deploymentId parameter can not be used with the TextGenerationService. Use the DeploymentService instead");
+
+        var input = requireNonNull(request.input(), "input cannot be null");
+        if (nonNull(parameters.promptVariables()))
+            logger.warn("Prompt variables are not supported in Text Generation service");
+
+        var projectSpace = resolveProjectSpace(parameters);
+        var modelId = requireNonNullElse(parameters.modelId(), this.modelId);
+        return new TextRequest(modelId, projectSpace.spaceId(), projectSpace.projectId(), input, parameters.toSanitized(false), moderation);
     }
 
     /**
