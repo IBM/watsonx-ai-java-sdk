@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   revert:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -23,19 +23,42 @@ jobs:
           fetch-depth: 0
           ref: main
 
-      - name: Extract version from project.yml
+      - name: Match main to the completed release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          current=$(grep 'current-version:' .github/project.yml | awk '{print $2}' | tr -d '"')
-          next=$(grep 'next-version:' .github/project.yml | awk '{print $2}' | tr -d '"')
-          echo "CURRENT_VERSION=$current" >> $GITHUB_ENV
-          echo "NEXT_VERSION=$next" >> $GITHUB_ENV
+          current=$(awk -F '"' '/^[[:space:]]*current-version:/ { print $2 }' .github/project.yml)
+          next=$(awk -F '"' '/^[[:space:]]*next-version:/ { print $2 }' .github/project.yml)
+          version=$(python3 -c 'from xml.etree import ElementTree; print(ElementTree.parse("pom.xml").findtext("{*}version"))')
+          if [[ "$version" != "$current" ]] ||
+             ! tag_sha=$(git rev-parse --verify --quiet "refs/tags/$current^{commit}") ||
+             ! git merge-base --is-ancestor "$tag_sha" HEAD ||
+             [[ -n "$PUBLISHED_SHA" && "$tag_sha" != "$PUBLISHED_SHA" ]]; then
+            echo "No matching release version to reset on main."
+            exit 0
+          fi
+          if [[ -z "$PUBLISHED_SHA" ]]; then
+            published=$(gh release view "$current" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,publishedAt \
+              --jq '.publishedAt != null and .isDraft == false and .isPrerelease == false')
+            if [[ "$published" != true ]]; then
+              echo "::error::GitHub Release $current has not been published."
+              exit 1
+            fi
+          fi
+          echo "CURRENT_VERSION=$current" >> "$GITHUB_ENV"
+          echo "NEXT_VERSION=$next" >> "$GITHUB_ENV"
+          echo "revert=true" >> "$GITHUB_OUTPUT"
 
       - name: Revert pom.xml to ${{env.NEXT_VERSION}}
+        if: steps.version.outputs.revert == 'true'
         run: |
           ./mvnw versions:set -DnewVersion=${{env.NEXT_VERSION}}
           ./mvnw -f samples/pom.xml versions:use-dep-version -Dincludes=com.ibm.watsonx:* -DdepVersion=${{env.CURRENT_VERSION}} -DforceVersion=true
 
       - name: Commit revert
+        if: steps.version.outputs.revert == 'true'
         uses: ./.github/actions/commit-push
         with:
           commit_message: "Prepare for next development iteration"

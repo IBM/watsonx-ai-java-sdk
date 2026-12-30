@@ -12,14 +12,24 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      prepared: ${{ steps.version.outputs.prepared }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ github.ref }}
-          
+          ref: ${{ github.sha }}
+
+      - name: Identify a release prepared on main
+        id: version
+        run: |
+          current=$(awk -F '"' '/^[[:space:]]*current-version:/ { print $2 }' .github/project.yml)
+          if [[ "$current" == "$GITHUB_REF_NAME" ]]; then
+            echo "prepared=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and deploy to Maven repository
         uses: actions/setup-java@v6
         with:
@@ -31,10 +41,40 @@ jobs:
           server-password: MAVEN_CENTRAL_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: GPG_PASSPHRASE
-      
-      - name: Deploy with Maven
-        run: ./mvnw clean deploy -Psign -Dwatsonx.release=true
+
+      - name: Deploy with Maven and wait for publication
+        run: ./mvnw clean deploy -Psign -Dwatsonx.release=true -DwaitUntil=PUBLISHED
         env:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+
+  publish-release:
+    needs: release
+    if: needs.release.outputs.prepared == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the published version
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Build release notes
+        id: release_notes
+        uses: ./.github/actions/release-notes
+        with:
+          version: ${{ github.ref_name }}
+          token: ${{ secrets.GH_BOT_TOKEN }}
+          target_commitish: ${{ github.sha }}
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          body_path: ${{ steps.release_notes.outputs.path }}
+          token: ${{ secrets.GH_BOT_TOKEN }}
