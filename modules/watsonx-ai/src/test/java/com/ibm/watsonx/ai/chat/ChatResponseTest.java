@@ -263,6 +263,22 @@ public class ChatResponseTest {
     }
 
     @Test
+    void should_preserve_content_filter_reason_and_keep_filtered_tool_calls_out_of_the_assistant_message() {
+        var toolCalls = List.of(ToolCall.of("call-1", "get_weather", "{\"city\":\"Rome\"}"));
+        var response = singleChoiceResponse(resultMessage("Partial answer", null, null, toolCalls), "content_filter");
+
+        assertEquals(FinishReason.CONTENT_FILTER, response.finishReason());
+        var assistantMessage = response.toAssistantMessage();
+        assertEquals("Partial answer", assistantMessage.content());
+        assertNull(assistantMessage.toolCalls());
+        assertEquals(toolCalls, response.choices().get(0).message().toolCalls());
+
+        var filteredToolOnly = singleChoiceResponse(resultMessage(null, null, null, toolCalls), "content_filter");
+        var error = assertThrows(EmptyChatResponseException.class, filteredToolOnly::toAssistantMessage);
+        assertEquals(FinishReason.CONTENT_FILTER, error.finishReason());
+    }
+
+    @Test
     void should_convert_every_choice_when_all_of_them_have_content() {
 
         var response = ChatResponse.builder()

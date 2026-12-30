@@ -107,9 +107,8 @@ public class ChatUtility {
         if (ToolChoiceOption.REQUIRED.value().equals(toolChoiceOption) && nonNull(response.choices())) {
             builder.choices(response.choices().stream()
                 .map(choice -> {
-                    var reason = choice.finishReason();
                     var message = choice.message();
-                    if ((isNull(reason) || reason.isBlank()) && nonNull(message) && nonNull(message.toolCalls()) && !message.toolCalls().isEmpty())
+                    if (isNull(choice.finishReason()) && nonNull(message) && nonNull(message.toolCalls()) && !message.toolCalls().isEmpty())
                         return choice.withFinishReason(FinishReason.TOOL_CALLS);
                     return choice;
                 }).toList());
