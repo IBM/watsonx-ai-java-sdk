@@ -17,6 +17,9 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.OptBoolean;
 import com.ibm.watsonx.ai.batch.BatchCreateRequest;
 import com.ibm.watsonx.ai.project.Project;
 import com.ibm.watsonx.ai.chat.ChatModeration;
@@ -24,15 +27,25 @@ import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.ChatResponse.ResultChoice;
 import com.ibm.watsonx.ai.chat.TextChatResponse;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
+import com.ibm.watsonx.ai.chat.model.AudioContent;
 import com.ibm.watsonx.ai.chat.model.BaseChatParameters.JsonSchemaObject;
 import com.ibm.watsonx.ai.chat.model.ChatMessage;
 import com.ibm.watsonx.ai.chat.model.ChatUsage;
+import com.ibm.watsonx.ai.chat.model.ControlMessage;
+import com.ibm.watsonx.ai.chat.model.DeveloperMessage;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
+import com.ibm.watsonx.ai.chat.model.ImageContent;
 import com.ibm.watsonx.ai.chat.model.ResultMessage;
+import com.ibm.watsonx.ai.chat.model.SystemMessage;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
+import com.ibm.watsonx.ai.chat.model.TextContent;
 import com.ibm.watsonx.ai.chat.model.Tool;
 import com.ibm.watsonx.ai.chat.model.ToolArguments;
 import com.ibm.watsonx.ai.chat.model.ToolCall;
+import com.ibm.watsonx.ai.chat.model.ToolMessage;
+import com.ibm.watsonx.ai.chat.model.UserContent;
+import com.ibm.watsonx.ai.chat.model.UserMessage;
+import com.ibm.watsonx.ai.chat.model.VideoContent;
 import com.ibm.watsonx.ai.chat.model.schema.ArraySchema;
 import com.ibm.watsonx.ai.chat.model.schema.ConstantSchema;
 import com.ibm.watsonx.ai.chat.model.schema.EnumSchema;
@@ -101,7 +114,9 @@ public class WatsonxJacksonModule extends SimpleModule {
         setMixInAnnotation(ChatResponse.class, ChatResponseMixin.class);
         setMixInAnnotation(ChatResponse.Builder.class, ChatResponseBuilderMixin.class);
         setMixInAnnotation(ResultMessage.class, ResultMessageMixin.class);
+        setMixInAnnotation(ChatMessage.class, ChatMessageMixin.class);
         setMixInAnnotation(AssistantMessage.class, AssistantMessageMixIn.class);
+        setMixInAnnotation(UserContent.class, UserContentMixin.class);
         setMixInAnnotation(TextChatRequest.class, TextChatRequestMixin.class);
         setMixInAnnotation(TextChatRequest.Builder.class, TextChatRequestBuilderMixin.class);
         setMixInAnnotation(ToolArguments.class, ToolArgumentsMixin.class);
@@ -940,6 +955,28 @@ public class WatsonxJacksonModule extends SimpleModule {
         @JsonProperty("default")
         abstract Object defaultValue();
     }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "role",
+        requireTypeIdForSubtypes = OptBoolean.FALSE)
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = AssistantMessage.class, name = AssistantMessage.ROLE),
+            @JsonSubTypes.Type(value = ControlMessage.class, name = ControlMessage.ROLE),
+            @JsonSubTypes.Type(value = DeveloperMessage.class, name = DeveloperMessage.ROLE),
+            @JsonSubTypes.Type(value = SystemMessage.class, name = SystemMessage.ROLE),
+            @JsonSubTypes.Type(value = ToolMessage.class, name = ToolMessage.ROLE),
+            @JsonSubTypes.Type(value = UserMessage.class, name = UserMessage.ROLE)
+    })
+    public abstract static class ChatMessageMixin {}
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type",
+        requireTypeIdForSubtypes = OptBoolean.FALSE)
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = AudioContent.class, name = AudioContent.TYPE),
+            @JsonSubTypes.Type(value = ImageContent.class, name = ImageContent.TYPE),
+            @JsonSubTypes.Type(value = TextContent.class, name = TextContent.TYPE),
+            @JsonSubTypes.Type(value = VideoContent.class, name = VideoContent.TYPE)
+    })
+    public abstract static class UserContentMixin {}
 
     public abstract static class AssistantMessageMixIn {
         @JsonIgnore

@@ -10,7 +10,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.core.Json;
+import com.ibm.watsonx.ai.core.spi.json.TypeToken;
 import com.ibm.watsonx.ai.tool.ToolService.Resources;
+import com.ibm.watsonx.ai.tool.builtin.GoogleSearchTool.GoogleSearchResult;
+import com.ibm.watsonx.ai.tool.builtin.TavilySearchTool.TavilySearchResult;
 
 public class UtilityToolRoundTripTest {
 
@@ -71,5 +74,27 @@ public class UtilityToolRoundTripTest {
         var json = Json.toJson(resources);
         JSONAssert.assertEquals(response, json, true);
         assertEquals(resources, Json.fromJson(json, Resources.class));
+    }
+
+    @Test
+    void should_round_trip_google_search_results() {
+        var results = List.of(new GoogleSearchResult("Example", "Search result", "https://example.com"));
+        var json = Json.toJson(results);
+
+        JSONAssert.assertEquals("""
+            [{"title": "Example", "description": "Search result", "url": "https://example.com"}]
+            """, json, true);
+        assertEquals(results, Json.fromJson(json, TypeToken.listOf(GoogleSearchResult.class)));
+    }
+
+    @Test
+    void should_round_trip_tavily_search_results() {
+        var results = List.of(new TavilySearchResult("Example", "https://example.com", "Search result", 0.75));
+        var json = Json.toJson(results);
+
+        JSONAssert.assertEquals("""
+            [{"title": "Example", "url": "https://example.com", "content": "Search result", "score": 0.75}]
+            """, json, true);
+        assertEquals(results, Json.fromJson(json, TypeToken.listOf(TavilySearchResult.class)));
     }
 }

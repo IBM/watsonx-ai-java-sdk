@@ -18,14 +18,22 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
+import com.ibm.watsonx.ai.chat.model.AudioContent;
 import com.ibm.watsonx.ai.chat.model.ChatUsage;
+import com.ibm.watsonx.ai.chat.model.ControlMessage;
+import com.ibm.watsonx.ai.chat.model.DeveloperMessage;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
+import com.ibm.watsonx.ai.chat.model.ImageContent;
 import com.ibm.watsonx.ai.chat.model.ResultMessage;
 import com.ibm.watsonx.ai.chat.model.SystemMessage;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
+import com.ibm.watsonx.ai.chat.model.TextContent;
 import com.ibm.watsonx.ai.chat.model.Tool;
 import com.ibm.watsonx.ai.chat.model.ToolArguments;
 import com.ibm.watsonx.ai.chat.model.ToolCall;
+import com.ibm.watsonx.ai.chat.model.ToolMessage;
+import com.ibm.watsonx.ai.chat.model.UserMessage;
+import com.ibm.watsonx.ai.chat.model.VideoContent;
 import com.ibm.watsonx.ai.core.Json;
 
 public class ChatRoundTripTest {
@@ -99,6 +107,48 @@ public class ChatRoundTripTest {
         var actual = Json.toJson(request);
         JSONAssert.assertEquals(EXPECTED, actual, true);
         assertFalse(actual.contains("\"thinking\""));
+    }
+
+    @Test
+    void should_round_trip_text_chat_messages_and_user_content() {
+        var request = TextChatRequest.builder()
+            .modelId("model")
+            .messages(List.of(
+                SystemMessage.of("Follow the conversation."),
+                DeveloperMessage.of("Use tools when needed."),
+                ControlMessage.of("thinking"),
+                UserMessage.of(
+                    TextContent.of("Describe the media."),
+                    ImageContent.of("image/png", "AA=="),
+                    VideoContent.of("video/mp4", "AA=="),
+                    AudioContent.of("audio/wav", "AA==")),
+                AssistantMessage.tools(ToolCall.of("call-1", "summarize", "{}")),
+                ToolMessage.of("Done", "call-1")))
+            .build();
+
+        var json = Json.toJson(request);
+        JSONAssert.assertEquals("""
+            {
+              "model_id": "model",
+              "model": "model",
+              "messages": [
+                {"role": "system", "content": "Follow the conversation."},
+                {"role": "developer", "content": "Use tools when needed."},
+                {"role": "control", "content": "thinking"},
+                {"role": "user", "content": [
+                  {"type": "text", "text": "Describe the media."},
+                  {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA==", "detail": "auto"}},
+                  {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,AA=="}},
+                  {"type": "input_audio", "input_audio": {"format": "audio/wav", "data": "AA=="}}
+                ]},
+                {"role": "assistant", "tool_calls": [
+                  {"id": "call-1", "type": "function", "function": {"name": "summarize", "arguments": "{}"}}
+                ]},
+                {"role": "tool", "content": "Done", "tool_call_id": "call-1"}
+              ]
+            }
+            """, json, true);
+        assertEquals(request, Json.fromJson(json, TextChatRequest.class));
     }
 
     @Test
