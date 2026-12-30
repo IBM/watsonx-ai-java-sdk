@@ -34,14 +34,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.CloudRegion;
+import com.ibm.watsonx.ai.chat.exception.EmptyChatResponseException;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
 import com.ibm.watsonx.ai.chat.model.AudioContent;
 import com.ibm.watsonx.ai.chat.model.BaseChatParameters.ToolChoiceOption;
@@ -67,6 +71,7 @@ import com.ibm.watsonx.ai.chat.model.schema.JsonSchema;
 import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.exception.AuthenticationTokenExpiredException;
 import com.ibm.watsonx.ai.core.exception.model.WatsonxError;
+import com.ibm.watsonx.ai.deployment.DeploymentService;
 
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unchecked")
@@ -136,6 +141,7 @@ public class ChatServiceTest extends AbstractWatsonxTest {
                 .modelId("my-default-model")
                 .projectId("default-project-id")
                 .spaceId("default-space-id")
+                .crypto("service-key")
                 .timeout(Duration.ofSeconds(60))
                 .baseUrl(URI.create("http://my-cloud-instance.com"))
                 .version(("1988-03-23"))
@@ -256,7 +262,8 @@ public class ChatServiceTest extends AbstractWatsonxTest {
                       "guidedChoice"
                    ],
                    "guided_regex":"guidedRegex",
-                   "guided_grammar":"guidedGrammar"
+                   "guided_grammar":"guidedGrammar",
+                   "crypto":{"key_ref":"service-key"}
                 }""";
 
             JSONAssert.assertEquals(expectedBody, bodyPublisherToString(mockHttpRequest), true);
@@ -2104,6 +2111,46 @@ public class ChatServiceTest extends AbstractWatsonxTest {
 
             assertEquals(FinishReason.STOP, FinishReason.fromValue(chatResponse.choices().get(0).finishReason()));
             assertEquals(FinishReason.LENGTH, FinishReason.fromValue(chatResponse.choices().get(1).finishReason()));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_report_tool_calls_and_handle_missing_choices_when_tools_are_required(boolean deployment) {
+        when(mockAuthenticator.token()).thenReturn("token");
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"choices":[
+              {"index":0,"finish_reason":"length"},
+              {"index":1,"finish_reason":"time_limit"},
+              {"index":2,"finish_reason":"cancelled"},
+              {"index":3,"finish_reason":"error"},
+              {"index":4,"finish_reason":"stop"}
+            ]}
+            """, "{}");
+        var messages = List.<ChatMessage>of(UserMessage.text("Hello"));
+        var parameters = ChatParameters.builder().toolChoiceOption(ToolChoiceOption.REQUIRED).build();
+
+        withWatsonxServiceMock(() -> {
+            Supplier<TextChatResponse> chat;
+            if (deployment) {
+                var service = DeploymentService.builder().authenticator(mockAuthenticator).baseUrl("http://localhost").build();
+                chat = () -> service.chat("deployment", messages, parameters);
+            } else {
+                var service = ChatService.builder().authenticator(mockAuthenticator).baseUrl("http://localhost")
+                    .projectId("project").modelId("model").build();
+                chat = () -> service.chat(messages, parameters);
+            }
+            mockHttpClientSend(any(), any(BodyHandler.class));
+
+            var response = chat.get();
+            assertEquals(List.of("tool_calls", "tool_calls", "tool_calls", "tool_calls", "tool_calls"),
+                response.choices().stream().map(choice -> choice.finishReason()).toList());
+            assertEquals(FinishReason.TOOL_CALLS, assertThrows(EmptyChatResponseException.class, response::toAssistantMessage).finishReason());
+
+            var missingChoices = chat.get();
+            assertEquals(FinishReason.INCOMPLETE,
+                assertThrows(EmptyChatResponseException.class, missingChoices::toAssistantMessage).finishReason());
         });
     }
 
