@@ -7,6 +7,7 @@ package com.ibm.watsonx.ai.gateway.chat;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.Objects.nonNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,10 +26,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.chat.ChatHandler;
@@ -118,8 +122,9 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
         return future;
     }
 
-    @Test
-    void should_complete_at_the_end_marker_before_the_http_body_closes() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void should_complete_at_the_end_marker_before_the_http_body_closes(boolean logResponses) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var closeBody = new CountDownLatch(1);
         var bodyClosed = new CountDownLatch(1);
@@ -138,16 +143,18 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
                         data: [DONE]
                         """
                         .getBytes(StandardCharsets.UTF_8));
-                body.write(
-                    """
-
-                        data: {"choices":[{"index":0,"delta":{"content":"unexpected"}}]}
-
-                        event: error
-                        data: unexpected error
-
+                if (!logResponses) {
+                    body.write(
                         """
-                        .getBytes(StandardCharsets.UTF_8));
+
+                            data: {"choices":[{"index":0,"delta":{"content":"unexpected"}}]}
+
+                            event: error
+                            data: unexpected error
+
+                            """
+                            .getBytes(StandardCharsets.UTF_8));
+                }
                 body.flush();
                 closeBody.await();
             } catch (InterruptedException error) {
@@ -158,16 +165,29 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
         });
         server.start();
 
+        var releaseMarkerLog = new CompletableFuture<Void>();
         try {
             when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("my-token"));
-            var service = ModelGatewayChatService.builder()
+            var loggedEvents = new CopyOnWriteArrayList<String>();
+            var loggedBeforeCompletion = new AtomicReference<List<String>>();
+            var markerLogStarted = new CountDownLatch(1);
+            var builder = ModelGatewayChatService.builder()
                 .authenticator(mockAuthenticator)
                 .modelId("gpt-4o")
-                .baseUrl("http://127.0.0.1:%d".formatted(server.getAddress().getPort()))
-                .build();
-
+                .baseUrl("http://127.0.0.1:%d".formatted(server.getAddress().getPort()));
+            if (logResponses) {
+                builder.logResponses(entry -> {
+                    var data = entry.body();
+                    if ("data: [DONE]".equals(data)) {
+                        markerLogStarted.countDown();
+                        releaseMarkerLog.join();
+                    }
+                    if (nonNull(data) && data.startsWith("data: "))
+                        loggedEvents.add(data);
+                });
+            }
             var callbacks = new CopyOnWriteArrayList<String>();
-            var future = service.chatStreaming("What time is it?", new ChatHandler() {
+            var future = builder.build().chatStreaming("What time is it?", new ChatHandler() {
                 @Override
                 public void onPartialResponse(String partialResponse, PartialChatResponse partialChatResponse) {
                     callbacks.add(partialResponse);
@@ -180,6 +200,7 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
 
                 @Override
                 public void onCompleteResponse(ChatResponse completeResponse) {
+                    loggedBeforeCompletion.set(List.copyOf(loggedEvents));
                     callbacks.add("complete");
                 }
 
@@ -189,6 +210,12 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
                 }
             });
 
+            if (logResponses) {
+                assertTrue(markerLogStarted.await(5, TimeUnit.SECONDS));
+                assertFalse(future.isDone());
+                releaseMarkerLog.complete(null);
+            }
+
             var response = future.get(5, TimeUnit.SECONDS);
 
             assertEquals(1, bodyClosed.getCount());
@@ -196,7 +223,13 @@ public class ModelGatewayChatStreamingCancellationTest extends AbstractWatsonxTe
             assertEquals("Ready", response.toAssistantMessage().content());
             assertEquals(FinishReason.TOOL_CALLS, response.finishReason());
             assertEquals(List.of("Ready", "time", "complete"), callbacks);
+            if (logResponses) {
+                var events = loggedBeforeCompletion.get();
+                assertEquals(3, events.size());
+                assertEquals("data: [DONE]", events.get(2));
+            }
         } finally {
+            releaseMarkerLog.complete(null);
             closeBody.countDown();
             server.stop(0);
         }

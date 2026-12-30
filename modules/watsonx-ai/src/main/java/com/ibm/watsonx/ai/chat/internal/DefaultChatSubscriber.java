@@ -5,14 +5,17 @@
 package com.ibm.watsonx.ai.chat.internal;
 
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNull;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.Flow.Subscription;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import com.ibm.watsonx.ai.chat.ChatResponse;
 import com.ibm.watsonx.ai.chat.SseEventProcessor;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.ProcessResult;
@@ -31,6 +34,8 @@ public class DefaultChatSubscriber extends ChatSubscriber {
     private final AtomicBoolean terminalSignalReceived = new AtomicBoolean();
 
     private final CompletableFuture<Void> transportStopRequested = new CompletableFuture<>();
+
+    private Supplier<CompletionStage<Void>> endMarkerCompletion = () -> CompletableFuture.completedFuture(null);
 
     /**
      * The same handler as {@link #handler}, typed to expose callback cancellation and {@code awaitCallbacks}.
@@ -190,9 +195,22 @@ public class DefaultChatSubscriber extends ChatSubscriber {
                 if (!beginTermination())
                     return;
 
-                if (stopBeforeEof)
-                    stopTransport();
+                if (stopBeforeEof) {
+                    CompletionStage<Void> pending;
+                    try {
+                        pending = requireNonNull(endMarkerCompletion.get());
+                    } catch (RuntimeException logFailure) {
+                        pending = CompletableFuture.completedFuture(null);
+                    } finally {
+                        stopTransport();
+                    }
+                    pending.whenComplete((ignored, logFailure) -> completeResponse(result));
+                } else {
+                    completeResponse(result);
+                }
+            }
 
+            private void completeResponse(ProcessResult result) {
                 try {
                     dispatch(result);
                     DefaultChatSubscriber.this.onComplete().whenComplete((chatResponse, error) -> {
@@ -206,6 +224,15 @@ public class DefaultChatSubscriber extends ChatSubscriber {
                 }
             }
         };
+    }
+
+    /**
+     * Registers the logging action to run when the SSE end marker is received. Register the action before subscribing to the HTTP body.
+     *
+     * @param action the action that flushes the end marker and returns a stage for the pending logs
+     */
+    public void beforeEndMarkerCompletion(Supplier<CompletionStage<Void>> action) {
+        endMarkerCompletion = requireNonNull(action);
     }
 
     /**

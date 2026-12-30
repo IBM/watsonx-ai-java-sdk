@@ -103,10 +103,14 @@ final class DefaultRestClient extends ModelGatewayChatRestClient {
             );
 
         var subscriber = chatSubscriber.asFlowSubscriber(response, !handler.failOnFirstError(), true);
-        var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> logResponses
-            ? BodySubscribers.fromLineSubscriber(
-                new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel))
-            : BodySubscribers.fromLineSubscriber(subscriber));
+        var httpFuture = asyncHttpClient.send(httpRequest.build(), responseInfo -> {
+            if (!logResponses)
+                return BodySubscribers.fromLineSubscriber(subscriber);
+
+            var logger = new SseEventLogger(subscriber, responseInfo.statusCode(), responseInfo.headers(), responseLogger, responseLogLevel);
+            chatSubscriber.beforeEndMarkerCompletion(logger::flushPendingLog);
+            return BodySubscribers.fromLineSubscriber(logger);
+        });
 
         chatSubscriber.attach(httpFuture, response);
 

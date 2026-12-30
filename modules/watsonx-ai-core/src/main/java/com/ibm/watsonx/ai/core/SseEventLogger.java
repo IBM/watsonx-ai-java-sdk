@@ -13,6 +13,7 @@ import java.net.http.HttpHeaders;
 import java.util.ServiceConfigurationError;
 import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 import java.util.concurrent.Flow.Subscriber;
 import java.util.concurrent.Flow.Subscription;
@@ -89,14 +90,23 @@ public final class SseEventLogger implements Subscriber<String> {
 
     @Override
     public void onNext(String item) {
-        if (item.isBlank()) {
-            StringBuilder eventData = data;
-            data = null;
-            logSafely(() -> logEvent(eventData));
-        } else {
+        if (item.isBlank())
+            logBufferedEvent();
+        else
             collectData(item);
-        }
         subscriber.onNext(item);
+    }
+
+    /**
+     * Logs the buffered event when the downstream subscriber recognizes a stream terminator before the next empty line.
+     * <p>
+     * Call this method from the downstream subscriber while handling the terminator line.
+     *
+     * @return a stage that completes after all queued log calls finish
+     */
+    public CompletionStage<Void> flushPendingLog() {
+        logBufferedEvent();
+        return pendingLog.get().minimalCompletionStage();
     }
 
     @Override
@@ -108,6 +118,12 @@ public final class SseEventLogger implements Subscriber<String> {
     @Override
     public void onComplete() {
         pendingLog.get().whenComplete((v, e) -> subscriber.onComplete());
+    }
+
+    private void logBufferedEvent() {
+        StringBuilder eventData = data;
+        data = null;
+        logSafely(() -> logEvent(eventData));
     }
 
     private void logEvent(StringBuilder eventData) {
