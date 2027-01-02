@@ -80,6 +80,26 @@ public class BatchRoundTripTest {
     }
 
     @Test
+    void should_round_trip_batch_output_with_details_and_typed_results() {
+        var batch = Json.fromJson(BATCH_JSON, BatchData.class);
+        var result = new BatchResult<>("batch-result", "item-1", new BatchResult.Response<>(200, "request-id", "done"), 1735689603000L);
+        var results = new ArrayList<>(List.of(result));
+        var output = new BatchOutput<>(batch, results);
+        results.clear();
+
+        var json = Json.toJson(output);
+        JSONAssert.assertEquals("""
+            {"batch":%s,"results":[
+                {"id":"batch-result","custom_id":"item-1","response":{"status_code":200,"request_id":"request-id","body":"done"},
+                 "processed_at":1735689603000}
+            ]}
+            """.formatted(BATCH_JSON), json, true);
+        TypeToken<BatchOutput<String>> type = TypeToken.parameterizedOf(BatchOutput.class, String.class);
+        assertEquals(output, Json.fromJson(json, type));
+        assertThrows(UnsupportedOperationException.class, () -> output.results().clear());
+    }
+
+    @Test
     void should_round_trip_batch_create_request_with_mapped_fields_only() throws Exception {
 
         var EXPECTED = """

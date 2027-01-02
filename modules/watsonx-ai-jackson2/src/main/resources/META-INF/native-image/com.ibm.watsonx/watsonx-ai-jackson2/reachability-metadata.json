@@ -550,6 +550,26 @@
       ]
     },
     {
+      "type": "com.ibm.watsonx.ai.batch.BatchOutput",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.batch.BatchData",
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "batch",
+          "parameterTypes": []
+        },
+        {
+          "name": "results",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.ibm.watsonx.ai.batch.BatchResult",
       "methods": [
         {

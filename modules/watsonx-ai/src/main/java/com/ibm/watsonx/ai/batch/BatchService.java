@@ -19,7 +19,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.StringJoiner;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.WatsonxService.ScopedService;
@@ -63,7 +65,7 @@ public class BatchService extends ScopedService {
     private static final Logger logger = LoggerFactory.getLogger(BatchService.class);
     private final BatchRestClient client;
     private final FileService fileService;
-    private final boolean removeUploadedFile;
+    private final Boolean removeUploadedFile;
     private final boolean removeOutputFile;
     private final String endpoint;
 
@@ -73,7 +75,7 @@ public class BatchService extends ScopedService {
         fileService = requireNonNull(builder.fileService, "file service cannot be null");
         endpoint = requireNonNull(builder.endpoint, "the default endpoint cannot be null");
         removeOutputFile = requireNonNullElse(builder.removeOutputFile, true);
-        removeUploadedFile = requireNonNullElse(builder.removeUploadedFile, true);
+        removeUploadedFile = builder.removeUploadedFile;
         client = BatchRestClient.builder()
             .baseUrl(baseUrl)
             .version(version)
@@ -268,7 +270,7 @@ public class BatchService extends ScopedService {
      * @return a list of {@link BatchResult} containing the deserialized responses
      */
     public <T> List<BatchResult<T>> submitAndFetch(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz) {
-        return submitAndFetch(prepareRequest(inputStream, fileName, parameters, true), clazz, true);
+        return submitAndFetch(inputStream, fileName, parameters, clazz, true).results();
     }
 
     /**
@@ -281,15 +283,67 @@ public class BatchService extends ScopedService {
      * @return a list of {@link BatchResult} containing the deserialized responses
      */
     public <T> List<BatchResult<T>> submitAndFetch(BatchCreateRequest request, Class<T> clazz) {
-        return submitAndFetch(request, clazz, false);
+        return submitAndFetch(request, clazz, false, true, UnaryOperator.identity()).results();
     }
 
-    private <T> List<BatchResult<T>> submitAndFetch(BatchCreateRequest request, Class<T> clazz, boolean uploadedInput) {
-        requireNonNull(fileService, "To wait for the completion of a batch operation, it is necessary to set the FileService");
+    /**
+     * Waits for the batch to finish and returns the final job details and available results. The job details include the batch ID, request counts and
+     * the error file ID when the service produces one. The preexisting input file is retained by default.
+     *
+     * @param <T> the type of the response body in each batch result
+     * @param request the batch request with the existing input file ID
+     * @param clazz the class to deserialize each result's response body into
+     * @return the terminal batch details and any available results
+     */
+    public <T> BatchOutput<T> submitAndFetchWithDetails(BatchCreateRequest request, Class<T> clazz) {
+        return submitAndFetch(request, clazz, false, false, UnaryOperator.identity());
+    }
+
+    /**
+     * Uploads a file, waits for the batch to finish and returns the final job details and available results.
+     *
+     * @param <T> the type of the response body in each batch result
+     * @param path the JSONL file to upload and submit
+     * @param parameters optional {@link BatchCreateRequest} with additional parameters
+     * @param clazz the class to deserialize each result's response body into
+     * @return the terminal batch details and any available results
+     */
+    public <T> BatchOutput<T> submitAndFetchWithDetails(Path path, BatchCreateRequest parameters, Class<T> clazz) {
+        requireNonNull(path, "path cannot be null");
+        try (var input = new FileInputStream(path.toFile())) {
+            return submitAndFetchWithDetails(input, path.getFileName().toString(), parameters, clazz);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Uploads the input, waits for the batch to finish and returns the final job details and available results.
+     *
+     * @param <T> the type of the response body in each batch result
+     * @param inputStream the JSONL content to upload and submit, owned by the caller
+     * @param fileName the name of the file to upload
+     * @param parameters optional {@link BatchCreateRequest} with additional parameters
+     * @param clazz the class to deserialize each result's response body into
+     * @return the terminal batch details and any available results
+     */
+    public <T> BatchOutput<T> submitAndFetchWithDetails(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz) {
+        return submitAndFetch(inputStream, fileName, parameters, clazz, false);
+    }
+
+    private <T> BatchOutput<T> submitAndFetch(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz,
+        boolean requireCompleted) {
+        requireNonNull(clazz, "clazz cannot be null");
+        return submitAndFetch(prepareRequest(inputStream, fileName, parameters, true), clazz, true, requireCompleted, UnaryOperator.identity());
+    }
+
+    private <T> BatchOutput<T> submitAndFetch(BatchCreateRequest request, Class<T> clazz, boolean uploadedInput, boolean requireCompleted,
+        UnaryOperator<List<BatchResult<T>>> processResults) {
         requireNonNull(request, "request cannot be null");
+        requireNonNull(clazz, "clazz cannot be null");
 
         var projectSpace = resolveProjectSpace(request);
-        var removeUploadedFile = nonNull(request.removeUploadedFile()) ? request.removeUploadedFile() : this.removeUploadedFile;
+        var removeUploadedFile = requireNonNullElse(request.removeUploadedFile(), requireNonNullElse(this.removeUploadedFile, uploadedInput));
         var removeOutputFile = nonNull(request.removeOutputFile()) ? request.removeOutputFile() : this.removeOutputFile;
         var submission = new BatchSubmission();
         BatchData batchData;
@@ -345,27 +399,37 @@ public class BatchService extends ScopedService {
             throw e;
         }
 
-        if (!Status.COMPLETED.value().equalsIgnoreCase(status)) {
-            if (isTerminalFailure(status))
-                deleteFile(removeUploadedFile ? batchData.inputFileId() : null, removeOutputFile ? batchData.outputFileId() : null,
-                    request.transactionId(), projectSpace);
-            throw new RuntimeException(
-                "The batch operation did not complete successfully (status: %s): %s".formatted(status, batchData));
-        }
+        boolean completed = Status.COMPLETED.value().equalsIgnoreCase(status);
+        if (!completed && !isTerminalFailure(status))
+            throw unsuccessfulBatch(batchData);
 
-        var batchOutput = fileService.retrieve(FileRetrieveRequest.builder()
-            .fileId(batchData.outputFileId())
-            .projectId(projectSpace.projectId())
-            .spaceId(projectSpace.spaceId())
-            .transactionId(request.transactionId())
-            .build());
-        var results = batchOutput.lines()
-            .filter(line -> !line.isBlank())
-            .map(line -> Json.<BatchResult<T>>fromJson(line, TypeToken.parameterizedOf(BatchResult.class, clazz)))
-            .toList();
-        deleteFile(removeUploadedFile ? batchData.inputFileId() : null, removeOutputFile ? batchData.outputFileId() : null,
-            request.transactionId(), projectSpace);
-        return results;
+        var inputFileId = requireNonNullElse(batchData.inputFileId(), request.inputFileId());
+        var outputFileId = batchData.outputFileId();
+        if (completed && requireCompleted)
+            requireNonNull(outputFileId, "The completed batch %s did not provide an output file ID".formatted(batchData.id()));
+        List<BatchResult<T>> results = List.of();
+        if ((completed || !requireCompleted) && nonNull(outputFileId)) {
+            var output = fileService.retrieve(FileRetrieveRequest.builder()
+                .fileId(outputFileId)
+                .projectId(projectSpace.projectId())
+                .spaceId(projectSpace.spaceId())
+                .transactionId(request.transactionId())
+                .build());
+            TypeToken<BatchResult<T>> resultType = TypeToken.parameterizedOf(BatchResult.class, clazz);
+            results = output.lines()
+                .filter(line -> !line.isBlank())
+                .map(line -> Json.fromJson(line, resultType))
+                .toList();
+        }
+        var output = new BatchOutput<>(batchData, processResults.apply(results));
+        deleteFile(removeUploadedFile ? inputFileId : null, removeOutputFile ? outputFileId : null, request.transactionId(), projectSpace);
+        if (!completed && requireCompleted)
+            throw unsuccessfulBatch(batchData);
+        return output;
+    }
+
+    private static RuntimeException unsuccessfulBatch(BatchData batch) {
+        return new RuntimeException("The batch operation did not complete successfully (status: %s): %s".formatted(batch.status(), batch));
     }
 
     private RuntimeException batchTimeout(String inputFileId, Duration timeout) {
@@ -422,16 +486,31 @@ public class BatchService extends ScopedService {
     /**
      * Submits a batch of chat requests, waits for completion, and returns the results.
      * <p>
-     * The returned results maintains the same order as the input requests list.
+     * The returned results maintain input order. The SDK assigns each request a numeric {@code custom_id} equal to its zero-based input position.
      *
      * @param requests the list of {@link ChatRequest} objects to process in batch
      * @return a list of {@link BatchResult} containing the {@link ChatResponse} for each request
      */
     public List<BatchResult<ChatResponse>> submitChatRequestsAndFetch(List<ChatRequest> requests) {
+        return submitChatRequestsAndFetch(requests, true).results();
+    }
 
+    /**
+     * Submits chat requests as a batch and returns the final job details and any available results in input order. The SDK assigns each request a
+     * numeric {@code custom_id} equal to its zero-based input position.
+     *
+     * @param requests the chat requests to process
+     * @return the terminal batch details and any available chat results
+     */
+    public BatchOutput<ChatResponse> submitChatRequestsAndFetchWithDetails(List<ChatRequest> requests) {
+        return submitChatRequestsAndFetch(requests, false);
+    }
+
+    private BatchOutput<ChatResponse> submitChatRequestsAndFetch(List<ChatRequest> requests, boolean requireCompleted) {
         // Create the JSONL strings
         var jsonl = new StringJoiner("\n");
-        for (var i = 0; i < requests.size(); i++) {
+        int requestCount = requests.size();
+        for (var i = 0; i < requestCount; i++) {
             var request = requests.get(i);
             requireNonNull(request.parameters(), "The modelId parameter is mandatory");
             requireNonNull(request.parameters().modelId(), "The modelId parameter is mandatory");
@@ -445,15 +524,27 @@ public class BatchService extends ScopedService {
             .build();
 
         try (var inputStream = new ByteArrayInputStream(jsonl.toString().getBytes(StandardCharsets.UTF_8))) {
-
-            // Sort results by custom_id (numerically) to maintain input order
-            return submitAndFetch(inputStream, UUID.randomUUID().toString(), parameters, ChatResponse.class).stream()
-                .sorted((a, b) -> Integer.compare(Integer.parseInt(a.customId()), Integer.parseInt(b.customId())))
-                .toList();
-
+            var request = prepareRequest(inputStream, UUID.randomUUID().toString(), parameters, true);
+            return submitAndFetch(request, ChatResponse.class, true, requireCompleted, results -> orderChatResults(results, requestCount));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private static List<BatchResult<ChatResponse>> orderChatResults(List<BatchResult<ChatResponse>> results, int requestCount) {
+        var ordered = new TreeMap<Integer, BatchResult<ChatResponse>>();
+        for (var result : results) {
+            String id = isNull(result) ? null : result.customId();
+            int index;
+            try {
+                index = Integer.parseInt(id);
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException("Invalid custom_id in batch chat output: " + id, e);
+            }
+            if (index < 0 || index >= requestCount || nonNull(ordered.putIfAbsent(index, result)))
+                throw new IllegalStateException("Out-of-range or duplicate custom_id in batch chat output: " + id);
+        }
+        return List.copyOf(ordered.values());
     }
 
     /**
@@ -706,7 +797,8 @@ public class BatchService extends ScopedService {
         }
 
         /**
-         * Sets whether the uploaded input file should be automatically deleted after the batch job completes.
+         * Sets whether the input file should be automatically deleted after the batch job completes. By default, files uploaded by this service
+         * during submission are removed and files submitted by ID are retained.
          *
          * @param removeUploadedFile {@code true} to delete the input file after completion
          * @return this builder
