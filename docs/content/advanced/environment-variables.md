@@ -16,9 +16,17 @@ The SDK automatically retries failed requests in two distinct scenarios: **expir
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES` | `Integer` | `1` | Maximum retry attempts when a request fails due to an expired authentication token. The built-in authenticators discard the rejected token before the retry. |
-| `WATSONX_RETRY_STATUS_CODES_MAX_RETRIES` | `Integer` | `10` | Maximum retry attempts for transient HTTP errors. Applies to status codes `429`, `502`, `503`, `504`, and `520`. |
-| `WATSONX_RETRY_STATUS_CODES_BACKOFF_ENABLED` | `Boolean` | `true` | When `true`, retries use exponential backoff - the interval doubles after each failed attempt. Set to `false` for fixed-interval retries. |
-| `WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS` | `Long` | `20` | Initial retry interval in milliseconds. When exponential backoff is enabled, this is the base interval that doubles with each retry. |
+| `WATSONX_RETRY_STATUS_CODES_MAX_RETRIES` | `Integer` | `10` | Maximum retry attempts for status codes `429`, `502`, `503`, `504` and `520`. `GET` and `HEAD` also retry `500`, `521` and `524`, up to three attempts after the original request. |
+| `WATSONX_RETRY_STATUS_CODES_BACKOFF_ENABLED` | `Boolean` | `true` | When `true`, the delay doubles after each retry up to eight seconds. Set to `false` for fixed-interval retries. |
+| `WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS` | `Long` | `300` | Initial retry interval in milliseconds. |
+
+---
+
+## HTTP response body
+
+| Variable | Type | Default | Description |
+|----------|------|---------|-------------|
+| `WATSONX_HTTP_READ_TIMEOUT_MS` | `Long` | `1800000` | Maximum idle time in milliseconds while the HTTP response body subscriber waits for data, including during streaming. Set to `0` to disable. |
 
 ---
 

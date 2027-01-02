@@ -7,15 +7,20 @@ package com.ibm.watsonx.ai.core.http;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Represents a fully serialized {@code multipart/form-data} HTTP request body.
+ * Represents a {@code multipart/form-data} HTTP request body.
  * <p>
  * <b>Example usage:</b>
  *
@@ -30,10 +35,12 @@ import java.util.List;
 public final class MultipartBody {
 
     private static final String BOUNDARY = "----watsonx-ai-sdk";
-    private final byte[] bytes;
+    private static final String CRLF = "\r\n";
+    private static final String CLOSING_BOUNDARY = "--" + BOUNDARY + "--" + CRLF;
+    private final List<Part> parts;
 
-    private MultipartBody(byte[] bytes) {
-        this.bytes = bytes;
+    private MultipartBody(List<Part> parts) {
+        this.parts = List.copyOf(parts);
     }
 
     /**
@@ -51,7 +58,53 @@ public final class MultipartBody {
      * @return the body as a byte array
      */
     public byte[] body() {
-        return bytes;
+        try (var out = new ByteArrayOutputStream()) {
+            for (Part part : parts) {
+                out.write(part.headers().getBytes(StandardCharsets.UTF_8));
+                if (nonNull(part.file()))
+                    Files.copy(part.file(), out);
+                else
+                    out.write(part.content());
+                out.write(CRLF.getBytes(StandardCharsets.UTF_8));
+            }
+            out.write(CLOSING_BOUNDARY.getBytes(StandardCharsets.UTF_8));
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Returns a publisher that reads file parts during transmission. Each subscription opens the files again, so they must remain available and
+     * unchanged throughout the request, including retries.
+     *
+     * @return the repeatable body publisher
+     * @throws FileNotFoundException if a file part cannot be opened
+     */
+    public BodyPublisher bodyPublisher() throws FileNotFoundException {
+        var publishers = new ArrayList<BodyPublisher>();
+        for (Part part : parts) {
+            publishers.add(BodyPublishers.ofString(part.headers()));
+            publishers.add(nonNull(part.file()) ? BodyPublishers.ofFile(part.file()) : BodyPublishers.ofByteArray(part.content()));
+            publishers.add(BodyPublishers.ofString(CRLF));
+        }
+        publishers.add(BodyPublishers.ofString(CLOSING_BOUNDARY));
+        return BodyPublishers.concat(publishers.toArray(BodyPublisher[]::new));
+    }
+
+    private record Part(String fieldName, String fileName, String contentType, byte[] content, Path file) {
+
+        private String headers() {
+            var disposition = "--" + BOUNDARY + CRLF + "Content-Disposition: form-data; name=\"" + escape(fieldName) + "\"";
+            if (nonNull(fileName))
+                disposition += "; filename=\"" + escape(fileName) + "\"";
+            return disposition + CRLF + "Content-Type: " + contentType + CRLF + CRLF;
+        }
+    }
+
+    // Escapes characters that could break out of the Content-Disposition header.
+    private static String escape(String value) {
+        return value.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22");
     }
 
     /**
@@ -77,9 +130,6 @@ public final class MultipartBody {
      * Builder class for constructing {@link MultipartBody} instance.
      */
     public static final class Builder {
-        private record Part(String fieldName, String fileName, String contentType, byte[] content) {}
-
-        private static final String CRLF = "\r\n";
         private final List<Part> parts = new ArrayList<>();
 
         /**
@@ -98,7 +148,7 @@ public final class MultipartBody {
             requireNonNull(value, "The value must be provided");
 
             parts.add(new Part(name, null, "text/plain; charset=UTF-8",
-                value.getBytes(StandardCharsets.UTF_8)));
+                value.getBytes(StandardCharsets.UTF_8), null));
             return this;
         }
 
@@ -115,11 +165,27 @@ public final class MultipartBody {
             requireNonNull(is, "The inputstream must be provided");
 
             try {
-                parts.add(new Part(name, fileName, "application/octet-stream", is.readAllBytes()));
+                parts.add(new Part(name, fileName, "application/octet-stream", is.readAllBytes(), null));
                 return this;
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
+        }
+
+        /**
+         * Adds a binary form field backed by a file. Its contents are read when the body is sent or materialized.
+         *
+         * @param name the form field name
+         * @param fileName the name to advertise in the {@code Content-Disposition} header
+         * @param file the path to read
+         * @return this builder
+         */
+        public Builder addFile(String name, String fileName, Path file) {
+            requireNonNull(name, "The name must be provided");
+            requireNonNull(fileName, "The fileName must be provided");
+            requireNonNull(file, "The file path must be provided");
+            parts.add(new Part(name, fileName, "application/octet-stream", null, file));
+            return this;
         }
 
         /**
@@ -131,35 +197,7 @@ public final class MultipartBody {
             if (parts.isEmpty())
                 throw new IllegalStateException("Cannot build multipart body with no parts");
 
-            try (var out = new ByteArrayOutputStream()) {
-                for (Part part : parts) {
-                    out.write(("--" + BOUNDARY + CRLF).getBytes(StandardCharsets.UTF_8));
-                    out.write(("Content-Disposition: form-data; name=\"" + escape(part.fieldName()) + "\"").getBytes(StandardCharsets.UTF_8));
-
-                    if (nonNull(part.fileName()))
-                        out.write(("; filename=\"" + escape(part.fileName()) + "\"").getBytes(StandardCharsets.UTF_8));
-
-                    out.write((CRLF).getBytes(StandardCharsets.UTF_8));
-                    out.write(("Content-Type: " + part.contentType() + CRLF + CRLF).getBytes(StandardCharsets.UTF_8));
-                    out.write(part.content());
-                    out.write(CRLF.getBytes(StandardCharsets.UTF_8));
-                }
-                out.write(("--" + BOUNDARY + "--" + CRLF).getBytes(StandardCharsets.UTF_8));
-                return new MultipartBody(out.toByteArray());
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-
-        //
-        // Percent-encodes the characters that could break out of a Content-Disposition header
-        // (CR, LF, double-quote), preventing header/part injection via field or file names.
-        //
-        private static String escape(String value) {
-            return value
-                .replace("\r", "%0D")
-                .replace("\n", "%0A")
-                .replace("\"", "%22");
+            return new MultipartBody(parts);
         }
     }
 }

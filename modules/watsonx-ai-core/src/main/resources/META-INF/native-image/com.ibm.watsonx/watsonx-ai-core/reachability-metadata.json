@@ -1,6 +1,16 @@
 {
   "reflection": [
     {
+      "type": "byte[]",
+      "jniAccessible": true
+    },
+    {
+      "type": "byte[][]"
+    },
+    {
+      "type": "char[]"
+    },
+    {
       "type": "com.fasterxml.jackson.annotation.JacksonAnnotation"
     },
     {
@@ -10,6 +20,9 @@
           "name": "NON_NULL"
         }
       ]
+    },
+    {
+      "type": "com.fasterxml.jackson.core.JsonParser"
     },
     {
       "type": "com.fasterxml.jackson.databind.DeserializationFeature",
@@ -190,6 +203,9 @@
       ]
     },
     {
+      "type": "com.fasterxml.jackson.dataformat.yaml.YAMLFactory"
+    },
+    {
       "type": "com.ibm.watsonx.ai.core.StubJsonProvider",
       "methods": [
         {
@@ -228,6 +244,84 @@
       "type": "com.ibm.watsonx.ai.core.spi.json.TypeToken"
     },
     {
+      "type": "com.sun.crypto.provider.AESCipher$General",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.ARCFOURCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.ChaCha20Cipher$ChaCha20Poly1305",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DESCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DESedeCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DHParameters",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.GaloisCounterMode$AESGCM",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.TlsMasterSecretGenerator",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.net.httpserver.HttpExchange"
+    },
+    {
+      "type": "java.io.File"
+    },
+    {
       "type": "java.io.FileDescriptor",
       "jniAccessible": true,
       "fields": [
@@ -238,6 +332,9 @@
     },
     {
       "type": "java.io.IOException"
+    },
+    {
+      "type": "java.io.InputStream"
     },
     {
       "type": "java.io.PrintWriter"
@@ -344,6 +441,9 @@
       "type": "java.lang.Comparable"
     },
     {
+      "type": "java.lang.Deprecated"
+    },
+    {
       "type": "java.lang.Double",
       "methods": [
         {
@@ -382,6 +482,9 @@
           ]
         }
       ]
+    },
+    {
+      "type": "java.lang.FunctionalInterface"
     },
     {
       "type": "java.lang.IllegalArgumentException"
@@ -489,10 +592,47 @@
       ]
     },
     {
-      "type": "java.lang.String"
+      "type": "java.lang.StackFrameInfo",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.StackWalker"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "java.lang.StackFrameInfo[]"
+    },
+    {
+      "type": "java.lang.StackTraceElement"
+    },
+    {
+      "type": "java.lang.StackWalker$Option",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.String",
+      "methods": [
+        {
+          "name": "valueOf",
+          "parameterTypes": [
+            "long"
+          ]
+        }
+      ]
     },
     {
       "type": "java.lang.StringBuffer"
+    },
+    {
+      "type": "java.lang.StringBuilder"
     },
     {
       "type": "java.lang.StringConcatHelper",
@@ -518,7 +658,19 @@
         {
           "name": "concat",
           "parameterTypes": [
+            "long"
+          ]
+        },
+        {
+          "name": "concat",
+          "parameterTypes": [
             "java.lang.Object"
+          ]
+        },
+        {
+          "name": "concat",
+          "parameterTypes": [
+            "boolean"
           ]
         }
       ]
@@ -534,6 +686,9 @@
           "name": "err"
         }
       ]
+    },
+    {
+      "type": "java.lang.System$Logger$Level"
     },
     {
       "type": "java.lang.Thread",
@@ -559,10 +714,45 @@
         {
           "name": "threadLocals"
         }
+      ],
+      "methods": [
+        {
+          "name": "ofVirtual",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.Thread$Builder",
+      "methods": [
+        {
+          "name": "factory",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.Thread$Builder$OfVirtual",
+      "methods": [
+        {
+          "name": "name",
+          "parameterTypes": [
+            "java.lang.String",
+            "long"
+          ]
+        }
       ]
     },
     {
       "type": "java.lang.Thread$ThreadNumbering"
+    },
+    {
+      "type": "java.lang.ThreadBuilders$BaseThreadFactory",
+      "fields": [
+        {
+          "name": "count"
+        }
+      ]
     },
     {
       "type": "java.lang.ThreadGroup",
@@ -574,6 +764,26 @@
     },
     {
       "type": "java.lang.Throwable"
+    },
+    {
+      "type": "java.lang.VirtualThread",
+      "fields": [
+        {
+          "name": "carrierThread"
+        },
+        {
+          "name": "onWaitingList"
+        },
+        {
+          "name": "parkPermit"
+        },
+        {
+          "name": "state"
+        },
+        {
+          "name": "termination"
+        }
+      ]
     },
     {
       "type": "java.lang.Void"
@@ -815,6 +1025,9 @@
       ]
     },
     {
+      "type": "java.lang.ref.WeakReference"
+    },
+    {
       "type": "java.lang.reflect.AnnotatedElement"
     },
     {
@@ -927,6 +1140,138 @@
       ]
     },
     {
+      "type": "java.math.BigDecimal"
+    },
+    {
+      "type": "java.math.BigInteger"
+    },
+    {
+      "type": "java.net.Inet4Address",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.net.Inet6Address",
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "holder6"
+        }
+      ],
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.net.Inet6Address$Inet6AddressHolder",
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "ipaddress"
+        },
+        {
+          "name": "scope_id"
+        },
+        {
+          "name": "scope_id_set"
+        },
+        {
+          "name": "scope_ifname"
+        }
+      ]
+    },
+    {
+      "type": "java.net.InetAddress",
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "holder"
+        }
+      ]
+    },
+    {
+      "type": "java.net.InetAddress$InetAddressHolder",
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "address"
+        },
+        {
+          "name": "family"
+        },
+        {
+          "name": "hostName"
+        },
+        {
+          "name": "originalHostName"
+        }
+      ]
+    },
+    {
+      "type": "java.net.InetAddress[]"
+    },
+    {
+      "type": "java.net.InetSocketAddress",
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "holder"
+        }
+      ],
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.InetAddress",
+            "int"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "java.net.Socket",
+      "fields": [
+        {
+          "name": "in"
+        },
+        {
+          "name": "out"
+        },
+        {
+          "name": "state"
+        }
+      ]
+    },
+    {
+      "type": "java.net.URI"
+    },
+    {
+      "type": "java.net.URL"
+    },
+    {
+      "type": "java.net.http.HttpRequest"
+    },
+    {
+      "type": "java.net.http.HttpResponse"
+    },
+    {
+      "type": "java.net.http.HttpResponse$BodyHandler"
+    },
+    {
+      "type": "java.net.http.HttpResponse$BodySubscriber"
+    },
+    {
+      "type": "java.net.http.HttpResponse$ResponseInfo"
+    },
+    {
       "type": "java.nio.ByteBuffer",
       "fields": [
         {
@@ -938,6 +1283,20 @@
       ]
     },
     {
+      "type": "java.nio.ByteBuffer[]"
+    },
+    {
+      "type": "java.nio.channels.SelectionKey",
+      "fields": [
+        {
+          "name": "attachment"
+        }
+      ]
+    },
+    {
+      "type": "java.nio.channels.SelectionKey[]"
+    },
+    {
       "type": "java.nio.channels.spi.AbstractInterruptibleChannel",
       "fields": [
         {
@@ -946,10 +1305,56 @@
       ]
     },
     {
+      "type": "java.nio.channels.spi.AbstractSelectionKey",
+      "fields": [
+        {
+          "name": "invalid"
+        }
+      ]
+    },
+    {
+      "type": "java.nio.channels.spi.AbstractSelector",
+      "fields": [
+        {
+          "name": "closed"
+        }
+      ]
+    },
+    {
+      "type": "java.nio.charset.Charset"
+    },
+    {
       "type": "java.nio.file.Path"
     },
     {
+      "type": "java.security.AlgorithmParametersSpi"
+    },
+    {
+      "type": "java.security.CryptoPrimitive",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.security.KeyStoreSpi"
+    },
+    {
+      "type": "java.security.Provider"
+    },
+    {
+      "type": "java.sql.Date"
+    },
+    {
+      "type": "java.sql.Time"
+    },
+    {
       "type": "java.time.Duration"
+    },
+    {
+      "type": "java.time.temporal.ChronoUnit"
     },
     {
       "type": "java.util.AbstractCollection"
@@ -988,13 +1393,22 @@
       "type": "java.util.LinkedHashSet"
     },
     {
+      "type": "java.util.LinkedList"
+    },
+    {
       "type": "java.util.List"
+    },
+    {
+      "type": "java.util.Locale"
     },
     {
       "type": "java.util.Map"
     },
     {
       "type": "java.util.Map$Entry"
+    },
+    {
+      "type": "java.util.Map$Entry[]"
     },
     {
       "type": "java.util.Objects",
@@ -1045,10 +1459,16 @@
       "type": "java.util.Set"
     },
     {
+      "type": "java.util.TimeZone"
+    },
+    {
       "type": "java.util.TreeMap"
     },
     {
       "type": "java.util.TreeSet"
+    },
+    {
+      "type": "java.util.UUID"
     },
     {
       "type": "java.util.concurrent.Callable"
@@ -1079,6 +1499,31 @@
       "type": "java.util.concurrent.CompletionStage"
     },
     {
+      "type": "java.util.concurrent.ConcurrentLinkedDeque",
+      "fields": [
+        {
+          "name": "head"
+        },
+        {
+          "name": "tail"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.ConcurrentLinkedDeque$Node",
+      "fields": [
+        {
+          "name": "item"
+        },
+        {
+          "name": "next"
+        },
+        {
+          "name": "prev"
+        }
+      ]
+    },
+    {
       "type": "java.util.concurrent.ConcurrentLinkedQueue",
       "fields": [
         {
@@ -1104,6 +1549,36 @@
       "type": "java.util.concurrent.ConcurrentMap"
     },
     {
+      "type": "java.util.concurrent.ConcurrentSkipListMap",
+      "fields": [
+        {
+          "name": "adder"
+        },
+        {
+          "name": "head"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.ConcurrentSkipListMap$Index",
+      "fields": [
+        {
+          "name": "right"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.ConcurrentSkipListMap$Node",
+      "fields": [
+        {
+          "name": "next"
+        },
+        {
+          "name": "val"
+        }
+      ]
+    },
+    {
       "type": "java.util.concurrent.CountDownLatch"
     },
     {
@@ -1116,6 +1591,20 @@
           "name": "pending"
         }
       ]
+    },
+    {
+      "type": "java.util.concurrent.Executors",
+      "methods": [
+        {
+          "name": "newThreadPerTaskExecutor",
+          "parameterTypes": [
+            "java.util.concurrent.ThreadFactory"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.Flow$Subscriber"
     },
     {
       "type": "java.util.concurrent.ForkJoinPool",
@@ -1183,6 +1672,9 @@
       ]
     },
     {
+      "type": "java.util.concurrent.LinkedBlockingQueue"
+    },
+    {
       "type": "java.util.concurrent.LinkedTransferQueue",
       "fields": [
         {
@@ -1197,7 +1689,38 @@
       ]
     },
     {
+      "type": "java.util.concurrent.LinkedTransferQueue$DualNode",
+      "fields": [
+        {
+          "name": "item"
+        },
+        {
+          "name": "next"
+        }
+      ]
+    },
+    {
       "type": "java.util.concurrent.RejectedExecutionException"
+    },
+    {
+      "type": "java.util.concurrent.ThreadLocalRandom$Access"
+    },
+    {
+      "type": "java.util.concurrent.ThreadPerTaskExecutor",
+      "fields": [
+        {
+          "name": "state"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.TimeUnit",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "java.util.concurrent.atomic.AtomicBoolean",
@@ -1214,10 +1737,29 @@
       "type": "java.util.concurrent.atomic.AtomicLong"
     },
     {
+      "type": "java.util.concurrent.atomic.AtomicMarkableReference",
+      "fields": [
+        {
+          "name": "pair"
+        }
+      ]
+    },
+    {
       "type": "java.util.concurrent.atomic.AtomicReference",
       "fields": [
         {
           "name": "value"
+        }
+      ]
+    },
+    {
+      "type": "java.util.concurrent.atomic.Striped64",
+      "fields": [
+        {
+          "name": "base"
+        },
+        {
+          "name": "cellsBusy"
         }
       ]
     },
@@ -1274,10 +1816,33 @@
       "type": "java.util.logging.LogManager"
     },
     {
+      "type": "java.util.regex.Pattern"
+    },
+    {
       "type": "java.util.stream.IntStream"
     },
     {
       "type": "java.util.stream.Stream"
+    },
+    {
+      "type": "javax.net.ssl.SSLContext",
+      "fields": [
+        {
+          "name": "defaultContext"
+        }
+      ]
+    },
+    {
+      "type": "jdk.net.ExtendedSocketOptions"
+    },
+    {
+      "type": "jdk.net.LinuxSocketOptions",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "org.mockito.Answers",
@@ -1325,6 +1890,77 @@
       ]
     },
     {
+      "type": "sun.net.www.protocol.http.Handler",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.nio.ch.SelectionKeyImpl",
+      "fields": [
+        {
+          "name": "interestOps"
+        }
+      ]
+    },
+    {
+      "type": "sun.security.jgss.SunProvider",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.pkcs11.SunPKCS11",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.pkcs12.PKCS12KeyStore",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.pkcs12.PKCS12KeyStore$DualFormatPKCS12",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.DSA$SHA224withDSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.DSA$SHA256withDSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "sun.security.provider.NativePRNG",
       "methods": [
         {
@@ -1337,6 +1973,276 @@
     },
     {
       "type": "sun.security.provider.SHA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA2$SHA224",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA2$SHA256",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA5$SHA384",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA5$SHA512",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.X509Factory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.certpath.ldap.JdkLDAP",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.PSSParameters",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSAKeyFactory$Legacy",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSAPSSSignature",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSASignature$SHA224withRSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.smartcardio.SunPCSC",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.KeyManagerFactoryImpl$SunX509",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.SSLContextImpl$DefaultSSLContext",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.TrustManagerFactoryImpl$PKIXFactory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.AuthorityInfoAccessExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.AuthorityKeyIdentifierExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.BasicConstraintsExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.CRLDistributionPointsExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.CertificatePoliciesExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.ExtendedKeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.KeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.NetscapeCertTypeExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.PrivateKeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.SubjectKeyIdentifierExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.text.resources.FormatData",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.text.resources.FormatData_en"
+    },
+    {
+      "type": "sun.text.resources.FormatData_en_US"
+    },
+    {
+      "type": "sun.text.resources.JavaTimeSupplementary",
       "methods": [
         {
           "name": "<init>",
@@ -1375,6 +2281,24 @@
       ]
     },
     {
+      "type": "sun.util.locale.provider.FallbackLocaleProviderAdapter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.util.locale.provider.JRELocaleProviderAdapter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "sun.util.logging.internal.LoggingProviderImpl",
       "methods": [
         {
@@ -1393,7 +2317,37 @@
       ]
     },
     {
+      "type": "sun.util.resources.cldr.TimeZoneNames",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.util.resources.cldr.TimeZoneNames_en",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.util.resources.cldr.TimeZoneNames_en_US"
+    },
+    {
       "type": "sun.util.resources.cldr.provider.CLDRLocaleDataMetaInfo",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.util.resources.provider.NonBaseLocaleDataMetaInfo",
       "methods": [
         {
           "name": "<init>",
@@ -1405,6 +2359,36 @@
       "type": {
         "proxy": [
           "com.fasterxml.jackson.databind.annotation.JacksonStdImpl"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "java.lang.Deprecated"
+        ]
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.reflect.InvocationHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "proxy": [
+          "java.lang.FunctionalInterface"
         ]
       },
       "methods": [
@@ -1616,6 +2600,300 @@
         {
           "name": "<init>",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.http.AsyncHttpClient$InterceptorChain"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.internal.CancellableFutures$CancellableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture",
+            "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.net.http.HttpResponse$BodyHandler"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpResponse$BodyHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.AsyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "int",
+            "java.net.http.HttpResponse$ResponseInfo"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.BaseHttpClient",
+          "interfaces": [
+            "java.util.function.BiPredicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.BaseHttpClient",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpRequest"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.BaseHttpClient",
+          "interfaces": [
+            "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpRequest"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler",
+          "interfaces": [
+            "java.util.concurrent.Executor"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler$TimedSubscriber",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler$TimedSubscriber"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler$TimedSubscriber",
+            "long"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.ReadTimeoutBodyHandler$Timer",
+          "interfaces": [
+            "java.util.concurrent.ThreadFactory"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.SyncHttpClient",
+          "interfaces": [
+            "com.ibm.watsonx.ai.core.http.SyncHttpClient$Sleeper"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.TimeUnit"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.SyncHttpClient",
+          "interfaces": [
+            "java.util.function.LongSupplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.SyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.net.http.HttpResponse$BodyHandler"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpResponse$BodyHandler",
+            "java.util.concurrent.atomic.AtomicReference"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.core.http.SyncHttpClient$InterceptorChain",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.atomic.AtomicReference"
+          ]
         }
       ]
     },
@@ -1880,6 +3158,40 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "com.sun.net.httpserver.Headers",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.sun.net.httpserver.Headers"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.sun.net.httpserver.Headers",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.lang.ProcessHandleImpl",
           "interfaces": [
             "java.util.concurrent.ThreadFactory"
@@ -1892,6 +3204,76 @@
           "parameterTypes": [
             "long"
           ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.lang.VirtualThread",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.VirtualThread"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.lang.VirtualThread",
+          "interfaces": [
+            "java.lang.Thread$UncaughtExceptionHandler"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.lang.VirtualThread",
+          "interfaces": [
+            "java.util.concurrent.ForkJoinPool$ForkJoinWorkerThreadFactory"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.lang.VirtualThread",
+          "interfaces": [
+            "java.util.function.Predicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
         }
       ]
     },
@@ -1966,6 +3348,74 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "java.lang.runtime.SwitchBootstraps",
+          "interfaces": [
+            "java.util.function.Consumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "boolean",
+            "java.lang.Class",
+            "java.lang.Object[]",
+            "java.util.List",
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Object[]",
+            "int",
+            "int",
+            "java.util.List",
+            "java.lang.Class",
+            "int",
+            "java.util.List",
+            "java.util.List",
+            "int"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.InetAddress",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.InetAddress",
+          "interfaces": [
+            "java.util.function.IntFunction"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.net.http.HttpHeaders",
           "interfaces": [
             "java.util.function.BiConsumer"
@@ -2007,9 +3457,191 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "java.net.http.HttpHeaders",
+          "interfaces": [
+            "java.util.function.ToLongFunction"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpRequest",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.net.http.HttpRequest$Builder"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpRequest",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpRequest$Builder"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpRequest",
+          "interfaces": [
+            "java.util.function.Consumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpRequest$Builder"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.net.http.HttpRequest$Builder",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpResponse$BodyHandlers",
+          "interfaces": [
+            "java.net.http.HttpResponse$BodyHandler"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.Flow$Subscriber"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpResponse$BodyHandlers",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.net.http.HttpResponse$BodySubscribers",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.nio.charset.Charset"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.security.Provider",
           "interfaces": [
             "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.security.spec.EncodedKeySpec",
+          "interfaces": [
+            "jdk.internal.access.JavaSecuritySpecAccess"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.time.format.DateTimeFormatter",
+          "interfaces": [
+            "java.time.temporal.TemporalQuery"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.time.format.DateTimeFormatterBuilder",
+          "interfaces": [
+            "java.time.temporal.TemporalQuery"
           ]
         }
       },
@@ -2148,6 +3780,43 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "java.util.function.BiPredicate",
+          "interfaces": [
+            "java.util.function.BiPredicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.function.BiPredicate",
+            "java.util.function.BiPredicate"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.function.BinaryOperator",
+          "interfaces": [
+            "java.util.function.BinaryOperator"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.Comparator"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.util.function.Function",
           "interfaces": [
             "java.util.function.Function"
@@ -2155,6 +3824,10 @@
         }
       },
       "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
         {
           "name": "<init>",
           "parameterTypes": [
@@ -2431,6 +4104,38 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "java.util.stream.FindOps$FindSink$OfLong",
+          "interfaces": [
+            "java.util.function.Predicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.stream.FindOps$FindSink$OfLong",
+          "interfaces": [
+            "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.util.stream.MatchOps",
           "interfaces": [
             "java.util.function.Supplier"
@@ -2584,6 +4289,190 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "sun.net.httpserver.ExchangeImpl",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.net.httpserver.ExchangeImpl",
+          "interfaces": [
+            "java.util.function.Predicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.net.httpserver.ServerImpl$Dispatcher",
+          "interfaces": [
+            "java.util.function.IntFunction"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.net.httpserver.UnmodifiableHeaders",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.sun.net.httpserver.Headers"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.nio.ch.Net",
+          "interfaces": [
+            "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.nio.fs.UnixSecureDirectoryStream",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "sun.nio.fs.UnixSecureDirectoryStream"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.security.ec.ed.EdDSAParameters",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.security.ec.ed.EdDSASignature",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.security.pkcs11.SunPKCS11",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.security.ssl.SSLContextImpl",
+          "interfaces": [
+            "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.security.util.DisabledAlgorithmConstraints",
+          "interfaces": [
+            "java.util.function.Predicate"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "sun.util.cldr.CLDRLocaleProviderAdapter",
           "interfaces": [
             "java.util.function.Function"
@@ -2594,6 +4483,26 @@
         {
           "name": "<init>",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "sun.util.cldr.CLDRTimeZoneNameProviderImpl",
+          "interfaces": [
+            "java.util.function.Function"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "sun.util.cldr.CLDRTimeZoneNameProviderImpl",
+            "java.util.Locale",
+            "int"
+          ]
         }
       ]
     },
@@ -2632,10 +4541,34 @@
   ],
   "resources": [
     {
+      "glob": "META-INF/services/com.ibm.watsonx.ai.core.spi.executor.CallbackExecutorProvider"
+    },
+    {
+      "glob": "META-INF/services/com.ibm.watsonx.ai.core.spi.executor.CpuExecutorProvider"
+    },
+    {
+      "glob": "META-INF/services/com.ibm.watsonx.ai.core.spi.executor.IOExecutorProvider"
+    },
+    {
       "glob": "META-INF/services/com.ibm.watsonx.ai.core.spi.json.JsonProvider"
     },
     {
+      "glob": "META-INF/services/java.net.spi.InetAddressResolverProvider"
+    },
+    {
+      "glob": "META-INF/services/java.net.spi.URLStreamHandlerProvider"
+    },
+    {
+      "glob": "META-INF/services/java.nio.channels.spi.SelectorProvider"
+    },
+    {
+      "glob": "META-INF/services/java.time.zone.ZoneRulesProvider"
+    },
+    {
       "glob": "META-INF/services/javax.xml.parsers.DocumentBuilderFactory"
+    },
+    {
+      "glob": "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
     }
   ]
 }

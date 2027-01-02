@@ -9,6 +9,7 @@ import static java.util.Objects.nonNull;
 import java.net.http.HttpClient;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -42,7 +43,7 @@ public final class HttpClientProvider {
         try {
             client = verifySsl ? secureClient : insecureClient;
             if (isNull(client)) {
-                var builder = HttpClient.newBuilder().executor(executor);
+                var builder = HttpClient.newBuilder().executor(executor).connectTimeout(Duration.ofSeconds(10));
                 if (!verifySsl)
                     builder.sslContext(createInsecureSslContext());
 

@@ -8,8 +8,6 @@ import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
@@ -62,7 +60,13 @@ public class FileService extends ScopedService {
      * @return a {@link FileData} object containing the metadata of the uploaded file
      */
     public FileData upload(Path path) {
-        return upload(path.toFile());
+        requireNonNull(path, "path cannot be null");
+        return client.upload(path, FileUploadRequest.builder()
+            .fileName(path.getFileName().toString())
+            .purpose(Purpose.BATCH)
+            .projectId(projectId)
+            .spaceId(spaceId)
+            .build());
     }
 
     /**
@@ -72,15 +76,11 @@ public class FileService extends ScopedService {
      * @return a {@link FileData} object containing the metadata of the uploaded file
      */
     public FileData upload(File file) {
-        try (var is = new FileInputStream(file)) {
-            return upload(is, file.getName());
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return upload(requireNonNull(file, "file cannot be null").toPath());
     }
 
     /**
-     * Uploads a file using the provided {@link InputStream} and file name.
+     * Uploads a file using the provided {@link InputStream} and file name. The caller is responsible for closing the stream.
      *
      * @param is the input stream of the file content to upload
      * @param fileName the name of the file

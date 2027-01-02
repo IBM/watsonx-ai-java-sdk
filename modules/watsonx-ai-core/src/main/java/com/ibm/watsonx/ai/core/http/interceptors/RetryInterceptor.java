@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.core.RetryConfig;
@@ -50,9 +51,11 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
     public record RetryOn(Class<? extends Throwable> clazz, Optional<Predicate<Throwable>> predicate) {}
 
     private final Duration retryInterval;
+    private final Duration maxBackoff;
     private final List<RetryOn> retryOn;
     private final boolean exponentialBackoff;
     private final Integer maxRetries;
+    private final ToIntBiFunction<HttpRequest, Throwable> requestRetryLimit;
 
     /**
      * Checks whether a {@link WatsonxException} is retryable due to an expired authentication token.
@@ -81,18 +84,22 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
      * <li><code>504</code> - Gateway Timeout</li>
      * <li><code>520</code> - Unknown Error</li>
      * </ul>
+     * Read requests ({@code GET} and {@code HEAD}) also retry {@code 500}, {@code 521} and {@code 524} up to three times.
      */
-    public static final RetryInterceptor ON_RETRYABLE_STATUS_CODES = RetryInterceptor.builder()
+    public static final RetryInterceptor ON_RETRYABLE_STATUS_CODES = new RetryInterceptor(RetryInterceptor.builder()
         .maxRetries(RetryConfig.statusCodesMaxRetries())
         .exponentialBackoff(RetryConfig.statusCodesExponentialBackoffEnabled())
         .retryInterval(RetryConfig.statusCodesInitialRetryInterval())
         .retryOn(
             WatsonxException.class,
-            ex -> {
-                var statusCode = ((WatsonxException) ex).statusCode();
-                return statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504 || statusCode == 520;
-            }
-        ).build();
+            ex -> switch(((WatsonxException) ex).statusCode()) {
+                case 429, 500, 502, 503, 504, 520, 521, 524 -> true;
+                default -> false;
+            }),
+        Duration.ofSeconds(8), (request, ex) -> switch(((WatsonxException) ex).statusCode()) {
+            case 500, 521, 524 -> "GET".equals(request.method()) || "HEAD".equals(request.method()) ? 3 : 0;
+            default -> Integer.MAX_VALUE;
+        });
 
     /**
      * Creates a new {@code RetryInterceptor} using the provided builder.
@@ -100,13 +107,34 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
      * @param builder the builder instance
      */
     private RetryInterceptor(Builder builder) {
+        this(builder, null, null);
+    }
+
+    private RetryInterceptor(Builder builder, Duration maxBackoff, ToIntBiFunction<HttpRequest, Throwable> requestRetryLimit) {
         requireNonNull(builder);
-        retryInterval = requireNonNullElse(builder.retryInterval, Duration.ofMillis(0));
+        var initialDelay = requireNonNullElse(builder.retryInterval, Duration.ZERO);
+        retryInterval = maxBackoff != null && builder.exponentialBackoff && initialDelay.compareTo(maxBackoff) > 0 ? maxBackoff : initialDelay;
+        this.maxBackoff = maxBackoff;
+        this.requestRetryLimit = requestRetryLimit;
         maxRetries = requireNonNullElse(builder.maxRetries, 1);
         retryOn = List.copyOf(requireNonNull(builder.retryOn, "At least one exception must be specified"));
         exponentialBackoff = builder.exponentialBackoff;
         if (exponentialBackoff && retryInterval.isZero())
             throw new IllegalArgumentException("Retry interval must be positive when exponential backoff is enabled");
+    }
+
+    private boolean canRetry(HttpRequest request, Throwable cause, int attempt) {
+        return attempt < maxRetries
+            && retryOn.stream().anyMatch(retry -> retry.clazz().isInstance(cause) && retry.predicate().map(p -> p.test(cause)).orElse(true))
+            && (requestRetryLimit == null || attempt < requestRetryLimit.applyAsInt(request, cause));
+    }
+
+    private Duration nextDelay(Duration current) {
+        if (!exponentialBackoff)
+            return current;
+        if (maxBackoff != null && current.compareTo(maxBackoff.dividedBy(2)) >= 0)
+            return maxBackoff;
+        return current.multipliedBy(2);
     }
 
     @Override
@@ -144,23 +172,13 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
             } catch (Exception e) {
                 exception = e;
 
-                var shouldRetry =
-                    retryOn.stream().anyMatch(retryOn -> {
-                        if (!retryOn.clazz().isInstance(e))
-                            return false;
-                        return retryOn.predicate()
-                            .map(p -> p.test(e))
-                            .orElse(true);
-                    });
-
                 // Not retryable, or retries exhausted: propagate the original exception so callers keep
                 // the typed error (e.g. WatsonxException with its status code), consistently with the async path.
-                if (!shouldRetry || attempt >= maxRetries)
+                if (!canRetry(request, e, attempt))
                     throw e;
 
-                if (exponentialBackoff && attempt > 0) {
-                    timeout = timeout.multipliedBy(2);
-                }
+                if (attempt > 0)
+                    timeout = nextDelay(timeout);
                 chain.resetToIndex(index + 1);
                 attempt++;
             }
@@ -225,17 +243,14 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
             }
 
             String requestId = request.headers().firstValue(REQUEST_ID_HEADER).orElseThrow();
-            boolean shouldRetry = retryOn.stream().anyMatch(retry -> retry.clazz().isInstance(cause)
-                && retry.predicate().map(predicate -> predicate.test(cause)).orElse(true));
-
-            if (!shouldRetry || attempt >= maxRetries) {
+            if (!canRetry(request, cause, attempt)) {
                 if (attempt >= maxRetries)
                     logger.debug("Max retries ({}) reached for request \"{}\"", maxRetries, requestId);
                 response.completeExceptionally(cause);
                 return;
             }
 
-            Duration nextTimeout = exponentialBackoff ? timeout.multipliedBy(2) : timeout;
+            Duration nextTimeout = nextDelay(timeout);
             if (!timeout.isZero())
                 logger.debug("Retry request \"{}\" after {} ms", requestId, timeout.toMillis());
 

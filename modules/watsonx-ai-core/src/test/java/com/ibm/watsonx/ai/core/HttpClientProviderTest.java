@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import java.lang.reflect.Field;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ public class HttpClientProviderTest {
     void should_return_non_null_secure_client() {
         HttpClient client = HttpClientProvider.httpClient(true);
         assertNotNull(client);
+        assertEquals(Duration.ofSeconds(10), client.connectTimeout().orElseThrow());
     }
 
     @Test
@@ -42,6 +44,7 @@ public class HttpClientProviderTest {
     void should_return_non_null_insecure_client() {
         HttpClient client = HttpClientProvider.httpClient(false);
         assertNotNull(client);
+        assertEquals(Duration.ofSeconds(10), client.connectTimeout().orElseThrow());
     }
 
     @Test

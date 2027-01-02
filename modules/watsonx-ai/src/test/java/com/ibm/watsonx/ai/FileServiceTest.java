@@ -13,9 +13,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -23,14 +25,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
@@ -201,6 +207,41 @@ public class FileServiceTest extends AbstractWatsonxTest {
                 .build());
 
         JSONAssert.assertEquals(RESPONSE, Json.toJson(response), true);
+    }
+
+    @Test
+    void should_retry_a_stream_upload_with_the_same_body_without_closing_the_caller_stream() {
+        var contents = "{\"custom_id\":\"first\"}\n";
+        var closed = new AtomicBoolean();
+        var input = new FilterInputStream(new ByteArrayInputStream(contents.getBytes(StandardCharsets.UTF_8))) {
+
+            @Override
+            public byte[] readAllBytes() {
+                throw new AssertionError("The source stream must not be buffered in memory");
+            }
+
+            @Override
+            public boolean markSupported() {
+                return false;
+            }
+
+            @Override
+            public void close() {
+                closed.set(true);
+            }
+        };
+        var url = urlPathEqualTo("/ml/v1/files");
+        var scenario = "retry upload";
+        var file = aMultipart().withName("file").withBody(equalTo(contents));
+        wireMock.stubFor(post(url).inScenario(scenario).whenScenarioStateIs(STARTED).willSetStateTo("retry")
+            .withMultipartRequestBody(file).willReturn(aResponse().withStatus(429)));
+        wireMock.stubFor(post(url).inScenario(scenario).whenScenarioStateIs("retry")
+            .withMultipartRequestBody(file).willReturn(aResponse().withStatus(200).withBody("{\"id\":\"uploaded\"}")));
+        var service = FileService.builder().baseUrl(BASE_URL).authenticator(mockAuthenticator).projectId(PROJECT_ID).build();
+
+        assertEquals("uploaded", service.upload(input, "input.jsonl").id());
+        wireMock.verify(2, postRequestedFor(url));
+        assertFalse(closed.get());
     }
 
     @Test

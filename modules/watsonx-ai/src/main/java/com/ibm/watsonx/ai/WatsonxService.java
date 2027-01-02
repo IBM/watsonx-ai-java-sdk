@@ -130,6 +130,7 @@ public abstract class WatsonxService {
         private Level requestLogLevel = Level.INFO;
         private HttpResponseLogger responseLogger;
         private Level responseLogLevel = Level.INFO;
+        private String apiKey;
         private Authenticator authenticator;
         private HttpClient httpClient;
         private boolean verifySsl = true;
@@ -254,8 +255,8 @@ public abstract class WatsonxService {
          * @param apiKey IBM Cloud API key
          */
         public T apiKey(String apiKey) {
-            requireNonNull(apiKey, "The apiKey must be provided");
-            authenticator = IBMCloudAuthenticator.builder().httpClient(httpClient).apiKey(apiKey).build();
+            this.apiKey = requireNonNull(apiKey, "The apiKey must be provided");
+            authenticator = null;
             return (T) this;
         }
 
@@ -269,6 +270,7 @@ public abstract class WatsonxService {
          * @param authenticator non-null {@link Authenticator} instance
          */
         public T authenticator(Authenticator authenticator) {
+            apiKey = null;
             this.authenticator = authenticator;
             return (T) this;
         }
@@ -283,6 +285,8 @@ public abstract class WatsonxService {
          * @param httpClient the custom {@link HttpClient} to use
          */
         public T httpClient(HttpClient httpClient) {
+            if (nonNull(apiKey) && this.httpClient != httpClient)
+                authenticator = null;
             this.httpClient = httpClient;
             return (T) this;
         }
@@ -308,6 +312,8 @@ public abstract class WatsonxService {
          * @return the configured {@link Authenticator}
          */
         public Authenticator authenticator() {
+            if (isNull(authenticator) && nonNull(apiKey))
+                authenticator = IBMCloudAuthenticator.builder().httpClient(httpClient).apiKey(apiKey).build();
             return authenticator;
         }
 
@@ -326,6 +332,7 @@ public abstract class WatsonxService {
             requestLogLevel = other.requestLogLevel;
             responseLogger = other.responseLogger;
             responseLogLevel = other.responseLogLevel;
+            apiKey = other.apiKey;
             authenticator = other.authenticator;
             httpClient = other.httpClient;
             verifySsl = other.verifySsl;
