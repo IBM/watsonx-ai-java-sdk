@@ -389,6 +389,18 @@ public class WatsonxJacksonModule extends SimpleModule {
 
         @JsonProperty("target_columns")
         abstract List<String> targetColumns();
+
+        @JsonProperty("observable_columns")
+        abstract List<String> observableColumns();
+
+        @JsonProperty("control_columns")
+        abstract List<String> controlColumns();
+
+        @JsonProperty("conditional_columns")
+        abstract List<String> conditionalColumns();
+
+        @JsonProperty("static_categorical_columns")
+        abstract List<String> staticCategoricalColumns();
     }
 
     @JsonPOJOBuilder(withPrefix = "")
@@ -405,6 +417,30 @@ public class WatsonxJacksonModule extends SimpleModule {
 
         @JsonIgnore
         abstract InputSchema.Builder targetColumns(String... targetColumns);
+
+        @JsonProperty("observable_columns")
+        abstract InputSchema.Builder observableColumns(List<String> observableColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder observableColumns(String... observableColumns);
+
+        @JsonProperty("control_columns")
+        abstract InputSchema.Builder controlColumns(List<String> controlColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder controlColumns(String... controlColumns);
+
+        @JsonProperty("conditional_columns")
+        abstract InputSchema.Builder conditionalColumns(List<String> conditionalColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder conditionalColumns(String... conditionalColumns);
+
+        @JsonProperty("static_categorical_columns")
+        abstract InputSchema.Builder staticCategoricalColumns(List<String> staticCategoricalColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder staticCategoricalColumns(String... staticCategoricalColumns);
     }
 
     public abstract static class BaseDetectionRequestMixin {

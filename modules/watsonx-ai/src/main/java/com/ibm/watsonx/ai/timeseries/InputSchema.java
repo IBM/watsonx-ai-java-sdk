@@ -26,6 +26,10 @@ public final class InputSchema {
     private final List<String> idColumns;
     private final String freq;
     private final List<String> targetColumns;
+    private final List<String> observableColumns;
+    private final List<String> controlColumns;
+    private final List<String> conditionalColumns;
+    private final List<String> staticCategoricalColumns;
 
     /**
      * Constructs an InputSchema instance using the provided builder.
@@ -37,6 +41,10 @@ public final class InputSchema {
         idColumns = builder.idColumns.isEmpty() ? null : List.copyOf(builder.idColumns);
         freq = builder.freq;
         targetColumns = builder.targetColumns.isEmpty() ? null : List.copyOf(builder.targetColumns);
+        observableColumns = builder.observableColumns.isEmpty() ? null : List.copyOf(builder.observableColumns);
+        controlColumns = builder.controlColumns.isEmpty() ? null : List.copyOf(builder.controlColumns);
+        conditionalColumns = builder.conditionalColumns.isEmpty() ? null : List.copyOf(builder.conditionalColumns);
+        staticCategoricalColumns = builder.staticCategoricalColumns.isEmpty() ? null : List.copyOf(builder.staticCategoricalColumns);
     }
 
     /**
@@ -76,6 +84,42 @@ public final class InputSchema {
     }
 
     /**
+     * Returns the names of observable features available in the historical data and, when provided, for the forecast horizon.
+     *
+     * @return the column names, or {@code null} if unspecified
+     */
+    public List<String> observableColumns() {
+        return observableColumns;
+    }
+
+    /**
+     * Returns the names of control features known for the forecast horizon.
+     *
+     * @return the column names, or {@code null} if unspecified
+     */
+    public List<String> controlColumns() {
+        return controlColumns;
+    }
+
+    /**
+     * Returns the names of conditional features supplied as model inputs.
+     *
+     * @return the column names, or {@code null} if unspecified
+     */
+    public List<String> conditionalColumns() {
+        return conditionalColumns;
+    }
+
+    /**
+     * Returns the names of categorical features that remain constant within a series.
+     *
+     * @return the column names, or {@code null} if unspecified
+     */
+    public List<String> staticCategoricalColumns() {
+        return staticCategoricalColumns;
+    }
+
+    /**
      * Returns a new {@link Builder} instance.
      * <p>
      * <b>Example usage:</b>
@@ -101,6 +145,10 @@ public final class InputSchema {
         private List<String> idColumns;
         private String freq;
         private List<String> targetColumns;
+        private List<String> observableColumns = List.of();
+        private List<String> controlColumns = List.of();
+        private List<String> conditionalColumns = List.of();
+        private List<String> staticCategoricalColumns = List.of();
 
         /**
          * Prevents direct instantiation of the {@code Builder}.
@@ -204,6 +252,90 @@ public final class InputSchema {
         }
 
         /**
+         * Sets the names of observable features available in the historical data and, when provided, for the forecast horizon.
+         *
+         * @param observableColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder observableColumns(List<String> observableColumns) {
+            this.observableColumns = List.copyOf(requireNonNullElse(observableColumns, List.of()));
+            return this;
+        }
+
+        /**
+         * Sets the names of observable features available in the historical data and, when provided, for the forecast horizon.
+         *
+         * @param observableColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder observableColumns(String... observableColumns) {
+            return observableColumns(List.of(observableColumns));
+        }
+
+        /**
+         * Sets the names of control features known for the forecast horizon.
+         *
+         * @param controlColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder controlColumns(List<String> controlColumns) {
+            this.controlColumns = List.copyOf(requireNonNullElse(controlColumns, List.of()));
+            return this;
+        }
+
+        /**
+         * Sets the names of control features known for the forecast horizon.
+         *
+         * @param controlColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder controlColumns(String... controlColumns) {
+            return controlColumns(List.of(controlColumns));
+        }
+
+        /**
+         * Sets the names of conditional features supplied as model inputs.
+         *
+         * @param conditionalColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder conditionalColumns(List<String> conditionalColumns) {
+            this.conditionalColumns = List.copyOf(requireNonNullElse(conditionalColumns, List.of()));
+            return this;
+        }
+
+        /**
+         * Sets the names of conditional features supplied as model inputs.
+         *
+         * @param conditionalColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder conditionalColumns(String... conditionalColumns) {
+            return conditionalColumns(List.of(conditionalColumns));
+        }
+
+        /**
+         * Sets the names of categorical features that remain constant within a series.
+         *
+         * @param staticCategoricalColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder staticCategoricalColumns(List<String> staticCategoricalColumns) {
+            this.staticCategoricalColumns = List.copyOf(requireNonNullElse(staticCategoricalColumns, List.of()));
+            return this;
+        }
+
+        /**
+         * Sets the names of categorical features that remain constant within a series.
+         *
+         * @param staticCategoricalColumns the column names
+         * @return {@code Builder} instance for method chaining
+         */
+        public Builder staticCategoricalColumns(String... staticCategoricalColumns) {
+            return staticCategoricalColumns(List.of(staticCategoricalColumns));
+        }
+
+        /**
          * Builds and returns an InputSchema instance.
          *
          * @return {@link InputSchema} instance
@@ -221,6 +353,10 @@ public final class InputSchema {
         result = prime * result + ((idColumns == null) ? 0 : idColumns.hashCode());
         result = prime * result + ((freq == null) ? 0 : freq.hashCode());
         result = prime * result + ((targetColumns == null) ? 0 : targetColumns.hashCode());
+        result = prime * result + ((observableColumns == null) ? 0 : observableColumns.hashCode());
+        result = prime * result + ((controlColumns == null) ? 0 : controlColumns.hashCode());
+        result = prime * result + ((conditionalColumns == null) ? 0 : conditionalColumns.hashCode());
+        result = prime * result + ((staticCategoricalColumns == null) ? 0 : staticCategoricalColumns.hashCode());
         return result;
     }
 
@@ -253,12 +389,33 @@ public final class InputSchema {
                 return false;
         } else if (!targetColumns.equals(other.targetColumns))
             return false;
+        if (observableColumns == null) {
+            if (other.observableColumns != null)
+                return false;
+        } else if (!observableColumns.equals(other.observableColumns))
+            return false;
+        if (controlColumns == null) {
+            if (other.controlColumns != null)
+                return false;
+        } else if (!controlColumns.equals(other.controlColumns))
+            return false;
+        if (conditionalColumns == null) {
+            if (other.conditionalColumns != null)
+                return false;
+        } else if (!conditionalColumns.equals(other.conditionalColumns))
+            return false;
+        if (staticCategoricalColumns == null) {
+            if (other.staticCategoricalColumns != null)
+                return false;
+        } else if (!staticCategoricalColumns.equals(other.staticCategoricalColumns))
+            return false;
         return true;
     }
 
     @Override
     public String toString() {
         return "InputSchema [timestampColumn=" + timestampColumn + ", idColumns=" + idColumns + ", freq=" + freq + ", targetColumns="
-            + targetColumns + "]";
+            + targetColumns + ", observableColumns=" + observableColumns + ", controlColumns=" + controlColumns
+            + ", conditionalColumns=" + conditionalColumns + ", staticCategoricalColumns=" + staticCategoricalColumns + "]";
     }
 }

@@ -6969,11 +6969,27 @@
       "type": "com.ibm.watsonx.ai.timeseries.InputSchema",
       "methods": [
         {
+          "name": "conditionalColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "controlColumns",
+          "parameterTypes": []
+        },
+        {
           "name": "freq",
           "parameterTypes": []
         },
         {
           "name": "idColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "observableColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "staticCategoricalColumns",
           "parameterTypes": []
         },
         {
@@ -6998,6 +7014,18 @@
           "parameterTypes": []
         },
         {
+          "name": "conditionalColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "controlColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
           "name": "freq",
           "parameterTypes": [
             "java.lang.String"
@@ -7005,6 +7033,18 @@
         },
         {
           "name": "idColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "observableColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "staticCategoricalColumns",
           "parameterTypes": [
             "java.util.List"
           ]
