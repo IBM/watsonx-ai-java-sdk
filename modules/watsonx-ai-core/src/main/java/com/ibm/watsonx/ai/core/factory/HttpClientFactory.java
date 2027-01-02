@@ -7,6 +7,7 @@ package com.ibm.watsonx.ai.core.factory;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.net.http.HttpClient;
+import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
@@ -30,6 +31,10 @@ import com.ibm.watsonx.ai.core.http.logging.HttpResponseLogger;
  * </ul>
  */
 public final class HttpClientFactory {
+
+    private static final String HTTP_READ_TIMEOUT_ENV = "WATSONX_HTTP_READ_TIMEOUT_MS";
+    private static final long DEFAULT_READ_TIMEOUT_MILLIS = 1_800_000;
+    private static final long READ_TIMEOUT_MILLIS = readTimeoutMillis(System.getenv(HTTP_READ_TIMEOUT_ENV));
 
     private HttpClientFactory() {}
 
@@ -61,7 +66,7 @@ public final class HttpClientFactory {
         HttpRequestLogger requestLogger, Level requestLogLevel, HttpResponseLogger responseLogger, Level responseLogLevel) {
 
         requireNonNull(httpClient);
-        var builder = SyncHttpClient.builder().httpClient(httpClient);
+        var builder = SyncHttpClient.builder().httpClient(httpClient).readTimeoutMillis(READ_TIMEOUT_MILLIS);
 
         builder.interceptor(RetryInterceptor.ON_TOKEN_EXPIRED);
 
@@ -106,7 +111,7 @@ public final class HttpClientFactory {
         HttpRequestLogger requestLogger, Level requestLogLevel, HttpResponseLogger responseLogger, Level responseLogLevel) {
 
         requireNonNull(httpClient);
-        var builder = AsyncHttpClient.builder().httpClient(httpClient);
+        var builder = AsyncHttpClient.builder().httpClient(httpClient).readTimeoutMillis(READ_TIMEOUT_MILLIS);
 
         builder.interceptor(RetryInterceptor.ON_TOKEN_EXPIRED);
 
@@ -121,5 +126,20 @@ public final class HttpClientFactory {
         }
 
         return builder.build();
+    }
+
+    static long readTimeoutMillis(String value) {
+        if (nonNull(value)) {
+            try {
+                var millis = Long.parseLong(value.strip());
+                if (millis >= 0)
+                    return millis;
+            } catch (NumberFormatException ignored) {
+                // Invalid or overflowing values fall back to the SDK default.
+            }
+            LoggerFactory.getLogger(HttpClientFactory.class).warn("Ignoring invalid {}. Using the default HTTP read timeout of {} ms.",
+                HTTP_READ_TIMEOUT_ENV, DEFAULT_READ_TIMEOUT_MILLIS);
+        }
+        return DEFAULT_READ_TIMEOUT_MILLIS;
     }
 }

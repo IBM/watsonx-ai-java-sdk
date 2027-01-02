@@ -32,6 +32,7 @@ public final class AsyncHttpClient extends BaseHttpClient {
     private static final Logger logger = LoggerFactory.getLogger(AsyncHttpClient.class);
 
     final List<AsyncHttpInterceptor> interceptors;
+    private final long readTimeoutMillis;
 
     /**
      * Constructs an {@code AsyncHttpClient} with the given underlying {@link HttpClient} and interceptors.
@@ -40,8 +41,13 @@ public final class AsyncHttpClient extends BaseHttpClient {
      * @param interceptors a list of asynchronous HTTP interceptors
      */
     AsyncHttpClient(HttpClient httpClient, List<AsyncHttpInterceptor> interceptors) {
+        this(httpClient, interceptors, 0);
+    }
+
+    private AsyncHttpClient(HttpClient httpClient, List<AsyncHttpInterceptor> interceptors, long readTimeoutMillis) {
         super(requireNonNull(httpClient, "The HTTP client cannot be null"));
         this.interceptors = (interceptors == null) ? List.of() : List.copyOf(interceptors);
+        this.readTimeoutMillis = readTimeoutMillis;
     }
 
     /**
@@ -50,7 +56,7 @@ public final class AsyncHttpClient extends BaseHttpClient {
      * @param builder the builder instance
      */
     private AsyncHttpClient(Builder builder) {
-        this(builder.httpClient, builder.interceptors);
+        this(builder.httpClient, builder.interceptors, builder.readTimeoutMillis);
     }
 
     /**
@@ -65,7 +71,7 @@ public final class AsyncHttpClient extends BaseHttpClient {
      * @return a {@link CompletableFuture} of the HTTP response
      */
     public <T> CompletableFuture<HttpResponse<T>> send(HttpRequest request, BodyHandler<T> handler) {
-        var chain = new InterceptorChain(delegate, interceptors);
+        var chain = new InterceptorChain(delegate, interceptors, readTimeoutMillis);
         var response = new CancellableFuture<HttpResponse<T>>();
         response.onCancellation(chain::cancel);
         chain.proceed(addRequestIdHeaderIfNotPresent(request), handler).whenComplete((result, error) -> {
@@ -92,12 +98,14 @@ public final class AsyncHttpClient extends BaseHttpClient {
     private final static class InterceptorChain implements AsyncHttpInterceptor.AsyncChain {
         private final HttpClient httpClient;
         private final List<AsyncHttpInterceptor> interceptors;
+        private final long readTimeoutMillis;
         private final CompletableFuture<Void> cancellation = new CompletableFuture<>();
         private int index = 0;
 
-        public InterceptorChain(HttpClient httpClient, List<AsyncHttpInterceptor> interceptors) {
+        InterceptorChain(HttpClient httpClient, List<AsyncHttpInterceptor> interceptors, long readTimeoutMillis) {
             this.httpClient = httpClient;
             this.interceptors = interceptors;
+            this.readTimeoutMillis = readTimeoutMillis;
         }
 
         @Override
@@ -111,7 +119,7 @@ public final class AsyncHttpClient extends BaseHttpClient {
                     return interceptors.get(current).intercept(request, handler, current, this);
                 }
 
-                var attempt = httpClient.sendAsync(request, responseInfo -> {
+                BodyHandler<T> responseHandler = responseInfo -> {
 
                     int statusCode = responseInfo.statusCode();
                     if (statusCode >= 200 && statusCode < 300) {
@@ -124,8 +132,24 @@ public final class AsyncHttpClient extends BaseHttpClient {
                             throw HttpErrorMapper.toException(statusCode, responseInfo.headers(), body);
                         }
                     );
-                });
-                onCancellation(() -> attempt.cancel(true));
+                };
+                var timedBody = readTimeoutMillis > 0 ? new ReadTimeoutBodyHandler<>(responseHandler, readTimeoutMillis) : null;
+                var attempt = httpClient.sendAsync(request, requireNonNullElse(timedBody, responseHandler));
+                if (isNull(timedBody)) {
+                    onCancellation(() -> attempt.cancel(true));
+                } else {
+                    onCancellation(() -> {
+                        try {
+                            attempt.cancel(true);
+                        } finally {
+                            timedBody.cancel();
+                        }
+                    });
+                    attempt.whenComplete((result, error) -> {
+                        if (error != null)
+                            timedBody.cancel();
+                    });
+                }
                 return attempt;
             } catch (Exception e) {
                 return CompletableFuture.failedFuture(e);
@@ -157,6 +181,7 @@ public final class AsyncHttpClient extends BaseHttpClient {
 
         private HttpClient httpClient;
         private List<AsyncHttpInterceptor> interceptors;
+        private long readTimeoutMillis;
 
         private Builder() {}
 
@@ -168,6 +193,19 @@ public final class AsyncHttpClient extends BaseHttpClient {
          */
         public Builder httpClient(HttpClient httpClient) {
             this.httpClient = httpClient;
+            return this;
+        }
+
+        /**
+         * Sets the response body idle timeout.
+         *
+         * @param readTimeoutMillis the timeout in milliseconds, or zero to disable it
+         * @return this builder
+         */
+        public Builder readTimeoutMillis(long readTimeoutMillis) {
+            if (readTimeoutMillis < 0)
+                throw new IllegalArgumentException("The HTTP read timeout cannot be negative");
+            this.readTimeoutMillis = readTimeoutMillis;
             return this;
         }
 

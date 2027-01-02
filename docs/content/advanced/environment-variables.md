@@ -22,6 +22,14 @@ The SDK automatically retries failed requests in two distinct scenarios: **expir
 
 ---
 
+## HTTP response body
+
+| Variable | Type | Default | Description |
+|----------|------|---------|-------------|
+| `WATSONX_HTTP_READ_TIMEOUT_MS` | `Long` | `1800000` | Maximum idle time in milliseconds while the HTTP response body subscriber waits for data, including during streaming. Set to `0` to disable. |
+
+---
+
 ## I/O Executor
 
 | Variable | Type | Default | Description |

@@ -38,6 +38,7 @@ public final class SyncHttpClient extends BaseHttpClient {
     final List<SyncHttpInterceptor> interceptors;
     private final LongSupplier nanoTime;
     private final Sleeper sleeper;
+    private final long readTimeoutMillis;
 
     /**
      * Constructs an {@code SyncHttpClient} with the given underlying {@link HttpClient} and interceptors.
@@ -50,10 +51,16 @@ public final class SyncHttpClient extends BaseHttpClient {
     }
 
     SyncHttpClient(HttpClient httpClient, List<SyncHttpInterceptor> interceptors, LongSupplier nanoTime, Sleeper sleeper) {
+        this(httpClient, interceptors, nanoTime, sleeper, 0);
+    }
+
+    private SyncHttpClient(HttpClient httpClient, List<SyncHttpInterceptor> interceptors, LongSupplier nanoTime, Sleeper sleeper,
+        long readTimeoutMillis) {
         super(requireNonNull(httpClient, "The HTTP client cannot be null"));
         this.interceptors = (interceptors == null) ? List.of() : List.copyOf(interceptors);
         this.nanoTime = requireNonNull(nanoTime);
         this.sleeper = requireNonNull(sleeper);
+        this.readTimeoutMillis = readTimeoutMillis;
     }
 
     /**
@@ -62,7 +69,7 @@ public final class SyncHttpClient extends BaseHttpClient {
      * @param builder the builder instance
      */
     private SyncHttpClient(Builder builder) {
-        this(builder.httpClient, builder.interceptors);
+        this(builder.httpClient, builder.interceptors, System::nanoTime, TimeUnit.NANOSECONDS::sleep, builder.readTimeoutMillis);
     }
 
     /**
@@ -77,7 +84,7 @@ public final class SyncHttpClient extends BaseHttpClient {
      */
     public <T> HttpResponse<T> send(HttpRequest request, BodyHandler<T> bodyHandler)
         throws WatsonxException, IOException, InterruptedException {
-        return new InterceptorChain(delegate, interceptors, null).proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
+        return new InterceptorChain(delegate, interceptors, null, readTimeoutMillis).proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
     }
 
     /**
@@ -96,7 +103,8 @@ public final class SyncHttpClient extends BaseHttpClient {
         SyncHttpInterceptor attemptInterceptor) throws WatsonxException, IOException, InterruptedException {
         var requestInterceptors = new ArrayList<>(interceptors);
         requestInterceptors.add(requireNonNull(attemptInterceptor, "The attempt interceptor cannot be null"));
-        return new InterceptorChain(delegate, requestInterceptors, null).proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
+        return new InterceptorChain(delegate, requestInterceptors, null, readTimeoutMillis)
+            .proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
     }
 
     /**
@@ -109,8 +117,8 @@ public final class SyncHttpClient extends BaseHttpClient {
      * Authentication runs synchronously on the calling thread and uses the authenticator's own timeout. Its elapsed time is deducted from the
      * remaining budget after it returns. The budget does not interrupt authentication or other synchronous interceptor work.
      * <p>
-     * HTTP timeouts are enforced by the underlying {@link HttpClient}. Response body reads, including error bodies consumed internally, are not
-     * interrupted by this budget and may delay the method's return beyond it.
+     * The underlying {@link HttpClient} enforces the timeout until the response headers arrive. Body reads, including error bodies consumed
+     * internally, have a separate idle timeout and may delay the method's return beyond this budget.
      *
      * @param request the HTTP request to send
      * @param bodyHandler the body handler for the response
@@ -128,7 +136,8 @@ public final class SyncHttpClient extends BaseHttpClient {
         if (budget.isZero() || budget.isNegative())
             throw new IllegalArgumentException("The time budget must be positive");
         var deadline = new Deadline(budget, nanoTime, sleeper);
-        return new InterceptorChain(delegate, interceptors, deadline).proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
+        return new InterceptorChain(delegate, interceptors, deadline, readTimeoutMillis)
+            .proceed(addRequestIdHeaderIfNotPresent(request), bodyHandler);
     }
 
     /**
@@ -147,12 +156,14 @@ public final class SyncHttpClient extends BaseHttpClient {
         private final HttpClient client;
         private final List<SyncHttpInterceptor> interceptors;
         private final Deadline deadline;
+        private final long readTimeoutMillis;
         private int index;
 
-        InterceptorChain(HttpClient client, List<SyncHttpInterceptor> interceptors, Deadline deadline) {
+        InterceptorChain(HttpClient client, List<SyncHttpInterceptor> interceptors, Deadline deadline, long readTimeoutMillis) {
             this.client = client;
             this.interceptors = interceptors;
             this.deadline = deadline;
+            this.readTimeoutMillis = readTimeoutMillis;
             this.index = 0;
         }
 
@@ -191,7 +202,7 @@ public final class SyncHttpClient extends BaseHttpClient {
             }
 
             var errorBody = new AtomicReference<String>();
-            var httpResponse = client.send(request, responseInfo -> {
+            BodyHandler<T> responseHandler = responseInfo -> {
 
                 int status = responseInfo.statusCode();
                 if (status >= 200 && status < 300)
@@ -201,7 +212,16 @@ public final class SyncHttpClient extends BaseHttpClient {
                     errorBody.set(body);
                     return null;
                 });
-            });
+            };
+            var timedBody = readTimeoutMillis > 0 ? new ReadTimeoutBodyHandler<>(responseHandler, readTimeoutMillis) : null;
+            HttpResponse<T> httpResponse;
+            try {
+                httpResponse = client.send(request, requireNonNullElse(timedBody, responseHandler));
+            } catch (IOException | InterruptedException | RuntimeException | Error failure) {
+                if (timedBody != null)
+                    timedBody.cancel();
+                throw failure;
+            }
 
             int statusCode = httpResponse.statusCode();
 
@@ -304,6 +324,7 @@ public final class SyncHttpClient extends BaseHttpClient {
 
         private HttpClient httpClient;
         private List<SyncHttpInterceptor> interceptors;
+        private long readTimeoutMillis;
 
         private Builder() {}
 
@@ -315,6 +336,19 @@ public final class SyncHttpClient extends BaseHttpClient {
          */
         public Builder httpClient(HttpClient httpClient) {
             this.httpClient = httpClient;
+            return this;
+        }
+
+        /**
+         * Sets the response body idle timeout.
+         *
+         * @param readTimeoutMillis the timeout in milliseconds, or zero to disable it
+         * @return this builder
+         */
+        public Builder readTimeoutMillis(long readTimeoutMillis) {
+            if (readTimeoutMillis < 0)
+                throw new IllegalArgumentException("The HTTP read timeout cannot be negative");
+            this.readTimeoutMillis = readTimeoutMillis;
             return this;
         }
 

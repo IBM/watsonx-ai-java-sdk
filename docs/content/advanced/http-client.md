@@ -98,7 +98,7 @@ HttpClient httpClient = HttpClient.newBuilder()
 
 ## Request Timeout
 
-The per-service `timeout` configures the HTTP request timeout independently of the `HttpClient`-level `connectTimeout`. Its default is 60 seconds:
+The SDK's default `HttpClient` allows 10 seconds to establish a new connection. A custom `HttpClient` uses its own `connectTimeout` setting.
 
 ```java
 ChatService chatService = ChatService.builder()
@@ -110,7 +110,9 @@ ChatService chatService = ChatService.builder()
     .build();
 ```
 
-On Java 17 through 25, the default HTTP transport applies this timeout through receipt of the response headers. Reading the body or an event stream can continue after that interval. For an application deadline on asynchronous requests, schedule cancellation of the original future. Built-in authenticators have a separate deadline that covers the entire token acquisition. See [Token lifecycle](../authentication#token-lifecycle).
+The SDK allows 30 minutes of inactivity while its response body subscriber waits for data, including during streaming. This idle timeout resets after each delivery. Set `WATSONX_HTTP_READ_TIMEOUT_MS` to a different duration in milliseconds or `0` to disable it. It applies when the SDK wraps a custom `HttpClient` as well.
+
+For an application deadline on asynchronous requests, schedule cancellation of the original future. Built-in authenticators apply a separate deadline to token acquisition. See [Token lifecycle](../authentication#token-lifecycle).
 
 ---
 

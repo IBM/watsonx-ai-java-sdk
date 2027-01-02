@@ -7,6 +7,7 @@ package com.ibm.watsonx.ai;
 import static com.ibm.watsonx.ai.utils.Utils.getFieldValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import java.net.http.HttpClient;
@@ -56,6 +57,9 @@ public class CustomHttpClientTest {
 
         Object restclient = getFieldValue(chatService, "client");
         assertEquals(customClient, getFieldValue(restclient, "httpClient"));
+        Object authenticator = getFieldValue(restclient, "authenticator");
+        Object iamRestClient = getFieldValue(authenticator, "client");
+        assertSame(customClient, getFieldValue(iamRestClient, "httpClient"));
         assertNotEquals(HttpClientProvider.httpClient(true), getFieldValue(restclient, "httpClient"));
         assertNotEquals(HttpClientProvider.httpClient(false), getFieldValue(restclient, "httpClient"));
 
