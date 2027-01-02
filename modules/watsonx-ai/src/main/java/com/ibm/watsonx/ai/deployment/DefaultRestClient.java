@@ -137,15 +137,6 @@ final class DefaultRestClient extends DeploymentRestClient {
         }
     }
 
-    private StringJoiner scopeQuery(FindByIdRequest parameters) {
-        var query = new StringJoiner("&", "?", "");
-        if (nonNull(parameters.spaceId()))
-            query.add("space_id=" + URLEncoder.encode(parameters.spaceId(), StandardCharsets.UTF_8));
-        else if (nonNull(parameters.projectId()))
-            query.add("project_id=" + URLEncoder.encode(parameters.projectId(), StandardCharsets.UTF_8));
-        return query;
-    }
-
     @Override
     public TextGenerationResponse generate(String transactionId, String deploymentId, Duration timeout, TextRequest textRequest) {
 
@@ -436,16 +427,6 @@ final class DefaultRestClient extends DeploymentRestClient {
             }
         }
 
-        private void notifyError(Throwable throwable) {
-            try {
-                chatSubscriber.onError(throwable);
-            } catch (RuntimeException | Error callbackFailure) {
-                if (callbackFailure != throwable)
-                    throwable.addSuppressed(callbackFailure);
-                logger.warn("Text generation error callback failed", callbackFailure);
-            }
-        }
-
         @Override
         public void onComplete() {
             if (isCancelled() || !success)
@@ -456,6 +437,16 @@ final class DefaultRestClient extends DeploymentRestClient {
                 processing.complete(null);
             } catch (RuntimeException | Error e) {
                 onError(e);
+            }
+        }
+
+        private void notifyError(Throwable throwable) {
+            try {
+                chatSubscriber.onError(throwable);
+            } catch (RuntimeException | Error callbackFailure) {
+                if (callbackFailure != throwable)
+                    throwable.addSuppressed(callbackFailure);
+                logger.warn("Text generation error callback failed", callbackFailure);
             }
         }
     }
@@ -482,5 +473,14 @@ final class DefaultRestClient extends DeploymentRestClient {
         public DefaultRestClient build() {
             return new DefaultRestClient(this);
         }
+    }
+
+    private StringJoiner scopeQuery(FindByIdRequest parameters) {
+        var query = new StringJoiner("&", "?", "");
+        if (nonNull(parameters.spaceId()))
+            query.add("space_id=" + URLEncoder.encode(parameters.spaceId(), StandardCharsets.UTF_8));
+        else if (nonNull(parameters.projectId()))
+            query.add("project_id=" + URLEncoder.encode(parameters.projectId(), StandardCharsets.UTF_8));
+        return query;
     }
 }

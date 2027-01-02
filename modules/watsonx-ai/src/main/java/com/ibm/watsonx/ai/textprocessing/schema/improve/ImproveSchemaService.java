@@ -189,6 +189,45 @@ public class ImproveSchemaService extends ScopedService {
         return client.deleteRequest(request);
     }
 
+    /**
+     * Returns a new {@link Builder} instance.
+     * <p>
+     * <b>Example usage:</b>
+     *
+     * <pre>{@code
+     * ImproveSchemaService improveSchemaService = ImproveSchemaService.builder()
+     *   .baseUrl("https://...")    // or use CloudRegion
+     *   .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
+     *   .projectId("project-id")
+     *   .build();
+     *
+     * Schema existingSchema = ...; // Get schema from CreateSchemaService
+     * ImproveSchemaResult result = improveSchemaService.improveSchemaAndFetch(existingSchema);
+     * }</pre>
+     *
+     * @return {@link Builder} instance.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class for constructing {@link ImproveSchemaService} instances with configurable parameters.
+     */
+    public final static class Builder extends ScopedService.Builder<Builder> {
+
+        private Builder() {}
+
+        /**
+         * Builds an {@link ImproveSchemaService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link ImproveSchemaService}
+         */
+        public ImproveSchemaService build() {
+            return new ImproveSchemaService(this);
+        }
+    }
+
     //
     // Retrieves the results of an improve schema request by its unique identifier.
     //
@@ -355,44 +394,5 @@ public class ImproveSchemaService extends ScopedService {
             default -> throw new ImproveSchemaException("generic_error",
                 "Status %s not managed".formatted(status));
         };
-    }
-
-    /**
-     * Returns a new {@link Builder} instance.
-     * <p>
-     * <b>Example usage:</b>
-     *
-     * <pre>{@code
-     * ImproveSchemaService improveSchemaService = ImproveSchemaService.builder()
-     *   .baseUrl("https://...")    // or use CloudRegion
-     *   .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
-     *   .projectId("project-id")
-     *   .build();
-     *
-     * Schema existingSchema = ...; // Get schema from CreateSchemaService
-     * ImproveSchemaResult result = improveSchemaService.improveSchemaAndFetch(existingSchema);
-     * }</pre>
-     *
-     * @return {@link Builder} instance.
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Builder class for constructing {@link ImproveSchemaService} instances with configurable parameters.
-     */
-    public final static class Builder extends ScopedService.Builder<Builder> {
-
-        private Builder() {}
-
-        /**
-         * Builds an {@link ImproveSchemaService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link ImproveSchemaService}
-         */
-        public ImproveSchemaService build() {
-            return new ImproveSchemaService(this);
-        }
     }
 }

@@ -631,89 +631,6 @@ public class DeploymentService extends WatsonxService
     }
 
     /**
-     * Builds a {@link TextChatRequest} from the provided {@link DeploymentChatRequest}.
-     *
-     * @param chatRequest the {@link DeploymentChatRequest} object
-     * @return a fully constructed {@link TextChatRequest} object
-     */
-    private TextChatRequest buildTextChatRequest(DeploymentChatRequest chatRequest) {
-        var messages = chatRequest.messages();
-        var tools = isNull(chatRequest.tools()) ? defaultTools : chatRequest.tools();
-        tools = nonNull(tools) && !tools.isEmpty() ? tools : null;
-
-        if (messages.stream().anyMatch(DeveloperMessage.class::isInstance))
-            throw new IllegalArgumentException("Developer messages are supported only by the Model Gateway");
-
-        if (messages.stream().anyMatch(ControlMessage.class::isInstance)
-            && (isNull(chatRequest.thinking()) || isNull(chatRequest.thinking().extractionTags())))
-            throw new IllegalArgumentException("Extraction tags are required when using control messages");
-
-        var parameters = requireNonNullElse(chatRequest.parameters(), ChatParameters.builder().build());
-
-        Boolean includeReasoning = null;
-        String thinkingEffort = null;
-        Map<String, Object> chatTemplateKwargs = null;
-        if (nonNull(chatRequest.thinking())) {
-            var thinking = chatRequest.thinking();
-            includeReasoning = thinking.includeReasoning();
-            thinkingEffort = nonNull(thinking.thinkingEffort()) ? thinking.thinkingEffort().getValue() : null;
-            if (nonNull(thinking.enabled())) {
-                chatTemplateKwargs = new LinkedHashMap<>();
-                chatTemplateKwargs.put("thinking", thinking.enabled());
-                chatTemplateKwargs.put("enable_thinking", thinking.enabled());
-            }
-        }
-
-        logIgnoredParameters(parameters.modelId(), parameters.projectId(), parameters.spaceId());
-
-        return TextChatRequest.builder()
-            .messages(messages)
-            .tools(tools)
-            .toolChoiceOption(getOrDefault(parameters.toolChoiceOption(), defaultParameters.toolChoiceOption()))
-            .toolChoice(getOrDefault(parameters.toolChoice(), defaultParameters.toolChoice()))
-            .frequencyPenalty(getOrDefault(parameters.frequencyPenalty(), defaultParameters.frequencyPenalty()))
-            .logitBias(getOrDefault(parameters.logitBias(), defaultParameters.logitBias()))
-            .logprobs(getOrDefault(parameters.logprobs(), defaultParameters.logprobs()))
-            .topLogprobs(getOrDefault(parameters.topLogprobs(), defaultParameters.topLogprobs()))
-            .maxCompletionTokens(getOrDefault(parameters.maxCompletionTokens(), defaultParameters.maxCompletionTokens()))
-            .n(getOrDefault(parameters.n(), defaultParameters.n()))
-            .presencePenalty(getOrDefault(parameters.presencePenalty(), defaultParameters.presencePenalty()))
-            .seed(getOrDefault(parameters.seed(), defaultParameters.seed()))
-            .stop(getOrDefault(parameters.stop(), defaultParameters.stop()))
-            .temperature(getOrDefault(parameters.temperature(), defaultParameters.temperature()))
-            .topP(getOrDefault(parameters.topP(), defaultParameters.topP()))
-            .responseFormat(getOrDefault(parameters.responseFormat(), defaultParameters.responseFormat()))
-            .jsonSchema(getOrDefault(parameters.jsonSchema(), defaultParameters.jsonSchema()))
-            .context(getOrDefault(parameters.context(), defaultParameters.context()))
-            .timeLimit(getOrDefault(parameters.timeLimit(), defaultParameters.timeLimit()))
-            .guidedChoice(getOrDefault(parameters.guidedChoice(), defaultParameters.guidedChoice()))
-            .guidedRegex(getOrDefault(parameters.guidedRegex(), defaultParameters.guidedRegex()))
-            .guidedGrammar(getOrDefault(parameters.guidedGrammar(), defaultParameters.guidedGrammar()))
-            .includeReasoning(includeReasoning)
-            .reasoningEffort(thinkingEffort)
-            .chatTemplateKwargs(chatTemplateKwargs)
-            .build();
-    }
-
-    /**
-     * This method helps notify developers when they set parameters that are not applicable to deployments.
-     *
-     * @param modelId the model identifier, ignored in deployment context
-     * @param projectId the project identifier, ignored in deployment context
-     * @param spaceId the space identifier, ignored in deployment context
-     */
-    private void logIgnoredParameters(String modelId, String projectId, String spaceId) {
-        if (nonNull(modelId))
-            logger.info("The modelId parameter is ignored for the DeploymentService");
-
-        if (nonNull(projectId))
-            logger.info("The projectId parameter is ignored for the DeploymentService");
-
-        if (nonNull(spaceId))
-            logger.info("The spaceId parameter is ignored for the DeploymentService");
-    }
-
-    /**
      * Builder class for constructing {@link DeploymentService} instances with configurable parameters.
      */
     public final static class Builder extends WatsonxService.Builder<Builder> {
@@ -849,6 +766,15 @@ public class DeploymentService extends WatsonxService
         }
 
         /**
+         * Builds a {@link DeploymentService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link DeploymentService}
+         */
+        public DeploymentService build() {
+            return new DeploymentService(this);
+        }
+
+        /**
          * Returns a copy of this builder without the registered interceptors.
          * <p>
          * The service built from it backs the {@link ChatProvider} handed to the interceptors, so that a request re-issued from within an interceptor
@@ -859,14 +785,88 @@ public class DeploymentService extends WatsonxService
             copy.platformUrl = platformUrl;
             return copy;
         }
+    }
 
-        /**
-         * Builds a {@link DeploymentService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link DeploymentService}
-         */
-        public DeploymentService build() {
-            return new DeploymentService(this);
+    /**
+     * Builds a {@link TextChatRequest} from the provided {@link DeploymentChatRequest}.
+     *
+     * @param chatRequest the {@link DeploymentChatRequest} object
+     * @return a fully constructed {@link TextChatRequest} object
+     */
+    private TextChatRequest buildTextChatRequest(DeploymentChatRequest chatRequest) {
+        var messages = chatRequest.messages();
+        var tools = isNull(chatRequest.tools()) ? defaultTools : chatRequest.tools();
+        tools = nonNull(tools) && !tools.isEmpty() ? tools : null;
+
+        if (messages.stream().anyMatch(DeveloperMessage.class::isInstance))
+            throw new IllegalArgumentException("Developer messages are supported only by the Model Gateway");
+
+        if (messages.stream().anyMatch(ControlMessage.class::isInstance)
+            && (isNull(chatRequest.thinking()) || isNull(chatRequest.thinking().extractionTags())))
+            throw new IllegalArgumentException("Extraction tags are required when using control messages");
+
+        var parameters = requireNonNullElse(chatRequest.parameters(), ChatParameters.builder().build());
+
+        Boolean includeReasoning = null;
+        String thinkingEffort = null;
+        Map<String, Object> chatTemplateKwargs = null;
+        if (nonNull(chatRequest.thinking())) {
+            var thinking = chatRequest.thinking();
+            includeReasoning = thinking.includeReasoning();
+            thinkingEffort = nonNull(thinking.thinkingEffort()) ? thinking.thinkingEffort().getValue() : null;
+            if (nonNull(thinking.enabled())) {
+                chatTemplateKwargs = new LinkedHashMap<>();
+                chatTemplateKwargs.put("thinking", thinking.enabled());
+                chatTemplateKwargs.put("enable_thinking", thinking.enabled());
+            }
         }
+
+        logIgnoredParameters(parameters.modelId(), parameters.projectId(), parameters.spaceId());
+
+        return TextChatRequest.builder()
+            .messages(messages)
+            .tools(tools)
+            .toolChoiceOption(getOrDefault(parameters.toolChoiceOption(), defaultParameters.toolChoiceOption()))
+            .toolChoice(getOrDefault(parameters.toolChoice(), defaultParameters.toolChoice()))
+            .frequencyPenalty(getOrDefault(parameters.frequencyPenalty(), defaultParameters.frequencyPenalty()))
+            .logitBias(getOrDefault(parameters.logitBias(), defaultParameters.logitBias()))
+            .logprobs(getOrDefault(parameters.logprobs(), defaultParameters.logprobs()))
+            .topLogprobs(getOrDefault(parameters.topLogprobs(), defaultParameters.topLogprobs()))
+            .maxCompletionTokens(getOrDefault(parameters.maxCompletionTokens(), defaultParameters.maxCompletionTokens()))
+            .n(getOrDefault(parameters.n(), defaultParameters.n()))
+            .presencePenalty(getOrDefault(parameters.presencePenalty(), defaultParameters.presencePenalty()))
+            .seed(getOrDefault(parameters.seed(), defaultParameters.seed()))
+            .stop(getOrDefault(parameters.stop(), defaultParameters.stop()))
+            .temperature(getOrDefault(parameters.temperature(), defaultParameters.temperature()))
+            .topP(getOrDefault(parameters.topP(), defaultParameters.topP()))
+            .responseFormat(getOrDefault(parameters.responseFormat(), defaultParameters.responseFormat()))
+            .jsonSchema(getOrDefault(parameters.jsonSchema(), defaultParameters.jsonSchema()))
+            .context(getOrDefault(parameters.context(), defaultParameters.context()))
+            .timeLimit(getOrDefault(parameters.timeLimit(), defaultParameters.timeLimit()))
+            .guidedChoice(getOrDefault(parameters.guidedChoice(), defaultParameters.guidedChoice()))
+            .guidedRegex(getOrDefault(parameters.guidedRegex(), defaultParameters.guidedRegex()))
+            .guidedGrammar(getOrDefault(parameters.guidedGrammar(), defaultParameters.guidedGrammar()))
+            .includeReasoning(includeReasoning)
+            .reasoningEffort(thinkingEffort)
+            .chatTemplateKwargs(chatTemplateKwargs)
+            .build();
+    }
+
+    /**
+     * This method helps notify developers when they set parameters that are not applicable to deployments.
+     *
+     * @param modelId the model identifier, ignored in deployment context
+     * @param projectId the project identifier, ignored in deployment context
+     * @param spaceId the space identifier, ignored in deployment context
+     */
+    private void logIgnoredParameters(String modelId, String projectId, String spaceId) {
+        if (nonNull(modelId))
+            logger.info("The modelId parameter is ignored for the DeploymentService");
+
+        if (nonNull(projectId))
+            logger.info("The projectId parameter is ignored for the DeploymentService");
+
+        if (nonNull(spaceId))
+            logger.info("The spaceId parameter is ignored for the DeploymentService");
     }
 }

@@ -1877,52 +1877,6 @@ public class BatchServiceTest extends AbstractWatsonxTest {
         assertEquals("The modelId parameter is mandatory", ex.getMessage());
     }
 
-    private FileService buildFileService(String headerKey, String headerValue) {
-        var builder = FileService.builder()
-            .authenticator(mockAuthenticator)
-            .baseUrl(BASE_URL);
-        if (headerKey.equals("X-IBM-Project-ID"))
-            builder.projectId(headerValue);
-        else
-            builder.spaceId(headerValue);
-        return builder.build();
-    }
-
-    private BatchService buildBatchService(String headerKey, String headerValue, FileService fileService) {
-        var builder = BatchService.builder()
-            .authenticator(mockAuthenticator)
-            .endpoint(ENDPOINT)
-            .fileService(fileService)
-            .baseUrl(BASE_URL);
-        if (headerKey.equals("X-IBM-Project-ID"))
-            builder.projectId(headerValue);
-        else
-            builder.spaceId(headerValue);
-        return builder.build();
-    }
-
-    private void stubFileUpload(String headerKey, String headerValue) {
-        stubFileUpload(headerKey, headerValue, FILE_UPLOAD_RESPONSE);
-    }
-
-    private void stubFileUpload(String headerKey, String headerValue, String response) {
-        wireMock.stubFor(post("/ml/v1/files?version=%s".formatted(API_VERSION))
-            .withHeader(headerKey, equalTo(headerValue))
-            .withMultipartRequestBody(
-                aMultipart()
-                    .withName("purpose")
-                    .withBody(equalTo("batch"))
-            )
-            .withMultipartRequestBody(
-                aMultipart()
-                    .withName("file")
-                    .withHeader("Content-Type", containing("application/octet-stream"))
-            )
-            .willReturn(aResponse()
-                .withStatus(200)
-                .withBody(response)));
-    }
-
     @Nested
     class Cleanup {
 
@@ -2033,70 +1987,6 @@ public class BatchServiceTest extends AbstractWatsonxTest {
             verify(files, never()).deleteAsync(any(FileDeleteRequest.class));
         }
 
-        private void stubSubmissionRetry(ResponseDefinitionBuilder retryResponse) {
-            var url = urlPathEqualTo("/ml/v1/batches");
-            wireMock.stubFor(post(url).inScenario("retry batch submission").whenScenarioStateIs(STARTED)
-                .willSetStateTo("gateway timed out")
-                .willReturn(aResponse().withStatus(504).withHeader("Content-Type", "text/plain").withBody("Gateway timeout")));
-            wireMock.stubFor(post(url).inScenario("retry batch submission").whenScenarioStateIs("gateway timed out").willReturn(retryResponse));
-        }
-
-        private void assertRetriedSubmission() {
-            wireMock.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/files")));
-            wireMock.verify(2, postRequestedFor(urlPathEqualTo("/ml/v1/batches"))
-                .withRequestBody(matchingJsonPath("$.input_file_id", equalTo("input"))));
-        }
-
-        private void stubFailedSubmission(int status) {
-            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/batches"))
-                .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "text/plain").withBody("Batch creation failed")));
-        }
-
-        private FileService stubInputFile() {
-            when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
-            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/files"))
-                .willReturn(aResponse().withStatus(200).withBody("{\"id\":\"input\"}")));
-            wireMock.stubFor(delete(urlPathEqualTo("/ml/v1/files/input"))
-                .willReturn(aResponse().withStatus(200).withBody("{\"id\":\"input\",\"deleted\":true}")));
-
-            return spy(FileService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
-                .projectId("file-service-project").authenticator(mockAuthenticator).build());
-        }
-
-        private BatchService batchServiceWith(FileService files) {
-            return BatchService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
-                .projectId("batch-service-project").authenticator(mockAuthenticator)
-                .endpoint("/v1/chat/completions").fileService(files).build();
-        }
-
-        private void assertInputCleanupAfterSubmissionFailure(boolean removeUploadedFile) throws Exception {
-            var files = stubInputFile();
-            var service = batchServiceWith(files);
-            stubFailedSubmission(400);
-
-            var parameters = BatchCreateRequest.builder().spaceId("request-space").transactionId("transaction")
-                .removeUploadedFile(removeUploadedFile).build();
-
-            var failure = assertThrows(WatsonxException.class, () -> service.submitAndFetch(
-                new ByteArrayInputStream(new byte[0]), "input.jsonl", parameters, String.class));
-
-            assertEquals(400, failure.statusCode());
-            wireMock.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/files"))
-                .withHeader("X-IBM-Space-ID", equalTo("request-space"))
-                .withHeader("X-IBM-Project-ID", absent())
-                .withHeader(TRANSACTION_ID_HEADER, equalTo("transaction")));
-            if (removeUploadedFile) {
-                waitForRequests(wireMock, deleteRequestedFor(urlPathEqualTo("/ml/v1/files/input")), 1);
-                wireMock.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/files/input"))
-                    .withHeader("X-IBM-Space-ID", equalTo("request-space"))
-                    .withHeader("X-IBM-Project-ID", absent())
-                    .withHeader(TRANSACTION_ID_HEADER, equalTo("transaction")));
-            } else {
-                verify(files, never()).deleteAsync(any(FileDeleteRequest.class));
-            }
-            wireMock.verify(0, postRequestedFor(urlPathEqualTo("/ml/v1/batches/job/cancel")));
-        }
-
         @Test
         void should_keep_both_files_when_completed_batch_arrives_after_deadline() throws Exception {
             var nanos = new AtomicLong();
@@ -2154,27 +2044,6 @@ public class BatchServiceTest extends AbstractWatsonxTest {
             assertOutputCleanupAfterTerminalFailure("expired", true, null);
         }
 
-        private void assertOutputCleanupAfterTerminalFailure(String status, boolean removeOutputFile,
-            String outputFileId) throws Exception {
-            var files = mock(FileService.class);
-            when(files.deleteAsync(any())).thenReturn(CompletableFuture.completedFuture(null));
-            var service = service(files);
-            var batch = new LinkedHashMap<String, Object>(Map.of("id", "job", "status", status, "input_file_id", "input"));
-            if (nonNull(outputFileId))
-                batch.put("output_file_id", outputFileId);
-            when(mockHttpResponse.body()).thenReturn(Json.toJson(batch));
-
-            var failure = assertThrows(RuntimeException.class,
-                () -> service.submitAndFetch(BatchCreateRequest.builder().inputFileId("input").removeUploadedFile(true)
-                    .removeOutputFile(removeOutputFile).build(), String.class));
-
-            assertTrue(failure.getMessage().startsWith("The batch operation did not complete successfully (status: " + status + ")"));
-            var expectedFileIds = removeOutputFile && nonNull(outputFileId) ? List.of("input", outputFileId) : List.of("input");
-            var deletedRequests = ArgumentCaptor.forClass(FileDeleteRequest.class);
-            verify(files, times(expectedFileIds.size())).deleteAsync(deletedRequests.capture());
-            assertEquals(expectedFileIds, deletedRequests.getAllValues().stream().map(FileDeleteRequest::fileId).toList());
-        }
-
         @Test
         void should_cancel_and_delete_input_when_batch_poll_returns_json_null() throws Exception {
             when(mockAuthenticator.token()).thenReturn("token");
@@ -2225,22 +2094,6 @@ public class BatchServiceTest extends AbstractWatsonxTest {
         @Test
         void should_keep_files_when_cancellation_is_still_in_progress_after_a_polling_error() {
             assertFilesPreservedAfterPollingFailure(aResponse().withStatus(200).withBody("{\"status\":\"cancelling\"}"));
-        }
-
-        private void assertFilesPreservedAfterPollingFailure(ResponseDefinitionBuilder cancelResponse) {
-            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/batches"))
-                .willReturn(aResponse().withStatus(200).withBody(SUBMIT_RESPONSE.replace("\"completed\"", "\"in_progress\""))));
-            wireMock.stubFor(get(urlPathEqualTo("/ml/v1/batches/" + BATCH_ID))
-                .willReturn(aResponse().withStatus(500).withBody("Polling failed")));
-            var cancelUrl = urlPathEqualTo("/ml/v1/batches/" + BATCH_ID + "/cancel");
-            wireMock.stubFor(post(cancelUrl).willReturn(cancelResponse));
-            var service = batchServiceWith(mockFileService);
-
-            assertEquals("Polling failed", assertThrows(WatsonxException.class, () -> service.submitAndFetch(
-                BatchCreateRequest.builder().inputFileId(FILE_ID).build(), String.class)).getMessage());
-
-            wireMock.verify(1, postRequestedFor(cancelUrl));
-            verify(mockFileService, never()).deleteAsync(any(FileDeleteRequest.class));
         }
 
         @Test
@@ -2376,6 +2229,107 @@ public class BatchServiceTest extends AbstractWatsonxTest {
             verify(files, never()).deleteAsync(any(FileDeleteRequest.class));
         }
 
+        private void stubSubmissionRetry(ResponseDefinitionBuilder retryResponse) {
+            var url = urlPathEqualTo("/ml/v1/batches");
+            wireMock.stubFor(post(url).inScenario("retry batch submission").whenScenarioStateIs(STARTED)
+                .willSetStateTo("gateway timed out")
+                .willReturn(aResponse().withStatus(504).withHeader("Content-Type", "text/plain").withBody("Gateway timeout")));
+            wireMock.stubFor(post(url).inScenario("retry batch submission").whenScenarioStateIs("gateway timed out").willReturn(retryResponse));
+        }
+
+        private void assertRetriedSubmission() {
+            wireMock.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/files")));
+            wireMock.verify(2, postRequestedFor(urlPathEqualTo("/ml/v1/batches"))
+                .withRequestBody(matchingJsonPath("$.input_file_id", equalTo("input"))));
+        }
+
+        private void stubFailedSubmission(int status) {
+            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/batches"))
+                .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "text/plain").withBody("Batch creation failed")));
+        }
+
+        private FileService stubInputFile() {
+            when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/files"))
+                .willReturn(aResponse().withStatus(200).withBody("{\"id\":\"input\"}")));
+            wireMock.stubFor(delete(urlPathEqualTo("/ml/v1/files/input"))
+                .willReturn(aResponse().withStatus(200).withBody("{\"id\":\"input\",\"deleted\":true}")));
+
+            return spy(FileService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+                .projectId("file-service-project").authenticator(mockAuthenticator).build());
+        }
+
+        private BatchService batchServiceWith(FileService files) {
+            return BatchService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+                .projectId("batch-service-project").authenticator(mockAuthenticator)
+                .endpoint("/v1/chat/completions").fileService(files).build();
+        }
+
+        private void assertInputCleanupAfterSubmissionFailure(boolean removeUploadedFile) throws Exception {
+            var files = stubInputFile();
+            var service = batchServiceWith(files);
+            stubFailedSubmission(400);
+
+            var parameters = BatchCreateRequest.builder().spaceId("request-space").transactionId("transaction")
+                .removeUploadedFile(removeUploadedFile).build();
+
+            var failure = assertThrows(WatsonxException.class, () -> service.submitAndFetch(
+                new ByteArrayInputStream(new byte[0]), "input.jsonl", parameters, String.class));
+
+            assertEquals(400, failure.statusCode());
+            wireMock.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/files"))
+                .withHeader("X-IBM-Space-ID", equalTo("request-space"))
+                .withHeader("X-IBM-Project-ID", absent())
+                .withHeader(TRANSACTION_ID_HEADER, equalTo("transaction")));
+            if (removeUploadedFile) {
+                waitForRequests(wireMock, deleteRequestedFor(urlPathEqualTo("/ml/v1/files/input")), 1);
+                wireMock.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/files/input"))
+                    .withHeader("X-IBM-Space-ID", equalTo("request-space"))
+                    .withHeader("X-IBM-Project-ID", absent())
+                    .withHeader(TRANSACTION_ID_HEADER, equalTo("transaction")));
+            } else {
+                verify(files, never()).deleteAsync(any(FileDeleteRequest.class));
+            }
+            wireMock.verify(0, postRequestedFor(urlPathEqualTo("/ml/v1/batches/job/cancel")));
+        }
+
+        private void assertOutputCleanupAfterTerminalFailure(String status, boolean removeOutputFile,
+            String outputFileId) throws Exception {
+            var files = mock(FileService.class);
+            when(files.deleteAsync(any())).thenReturn(CompletableFuture.completedFuture(null));
+            var service = service(files);
+            var batch = new LinkedHashMap<String, Object>(Map.of("id", "job", "status", status, "input_file_id", "input"));
+            if (nonNull(outputFileId))
+                batch.put("output_file_id", outputFileId);
+            when(mockHttpResponse.body()).thenReturn(Json.toJson(batch));
+
+            var failure = assertThrows(RuntimeException.class,
+                () -> service.submitAndFetch(BatchCreateRequest.builder().inputFileId("input").removeUploadedFile(true)
+                    .removeOutputFile(removeOutputFile).build(), String.class));
+
+            assertTrue(failure.getMessage().startsWith("The batch operation did not complete successfully (status: " + status + ")"));
+            var expectedFileIds = removeOutputFile && nonNull(outputFileId) ? List.of("input", outputFileId) : List.of("input");
+            var deletedRequests = ArgumentCaptor.forClass(FileDeleteRequest.class);
+            verify(files, times(expectedFileIds.size())).deleteAsync(deletedRequests.capture());
+            assertEquals(expectedFileIds, deletedRequests.getAllValues().stream().map(FileDeleteRequest::fileId).toList());
+        }
+
+        private void assertFilesPreservedAfterPollingFailure(ResponseDefinitionBuilder cancelResponse) {
+            wireMock.stubFor(post(urlPathEqualTo("/ml/v1/batches"))
+                .willReturn(aResponse().withStatus(200).withBody(SUBMIT_RESPONSE.replace("\"completed\"", "\"in_progress\""))));
+            wireMock.stubFor(get(urlPathEqualTo("/ml/v1/batches/" + BATCH_ID))
+                .willReturn(aResponse().withStatus(500).withBody("Polling failed")));
+            var cancelUrl = urlPathEqualTo("/ml/v1/batches/" + BATCH_ID + "/cancel");
+            wireMock.stubFor(post(cancelUrl).willReturn(cancelResponse));
+            var service = batchServiceWith(mockFileService);
+
+            assertEquals("Polling failed", assertThrows(WatsonxException.class, () -> service.submitAndFetch(
+                BatchCreateRequest.builder().inputFileId(FILE_ID).build(), String.class)).getMessage());
+
+            wireMock.verify(1, postRequestedFor(cancelUrl));
+            verify(mockFileService, never()).deleteAsync(any(FileDeleteRequest.class));
+        }
+
         private BatchService service(FileService files) throws Exception {
             when(mockAuthenticator.token()).thenReturn("token");
             when(mockHttpResponse.statusCode()).thenReturn(200);
@@ -2406,6 +2360,20 @@ public class BatchServiceTest extends AbstractWatsonxTest {
         @Test
         void should_use_batch_space_for_upload_output_and_cleanup() throws Exception {
             assertBatchScope(true);
+        }
+
+        @Test
+        void should_apply_configured_http_timeout_to_batch_requests() {
+            when(mockAuthenticator.token()).thenReturn("token");
+            wireMock.stubFor(get(urlPathEqualTo("/ml/v1/batches/job"))
+                .willReturn(aResponse().withFixedDelay(500).withBody("{\"id\":\"job\",\"status\":\"completed\"}")));
+            var files = FileService.builder().baseUrl(BASE_URL).projectId("project").authenticator(mockAuthenticator).build();
+            var service = BatchService.builder().baseUrl(BASE_URL).projectId("project").authenticator(mockAuthenticator)
+                .endpoint("/v1/chat/completions").fileService(files).timeout(Duration.ofMillis(100)).build();
+
+            var error = assertThrows(RuntimeException.class, () -> service.retrieve("job"));
+
+            assertInstanceOf(HttpTimeoutException.class, error.getCause());
         }
 
         private void assertBatchScope(boolean useSpace) throws Exception {
@@ -2454,19 +2422,51 @@ public class BatchServiceTest extends AbstractWatsonxTest {
                 assertEquals("transaction", request.headers().firstValue(TRANSACTION_ID_HEADER).orElseThrow());
             }
         }
+    }
 
-        @Test
-        void should_apply_configured_http_timeout_to_batch_requests() {
-            when(mockAuthenticator.token()).thenReturn("token");
-            wireMock.stubFor(get(urlPathEqualTo("/ml/v1/batches/job"))
-                .willReturn(aResponse().withFixedDelay(500).withBody("{\"id\":\"job\",\"status\":\"completed\"}")));
-            var files = FileService.builder().baseUrl(BASE_URL).projectId("project").authenticator(mockAuthenticator).build();
-            var service = BatchService.builder().baseUrl(BASE_URL).projectId("project").authenticator(mockAuthenticator)
-                .endpoint("/v1/chat/completions").fileService(files).timeout(Duration.ofMillis(100)).build();
+    private FileService buildFileService(String headerKey, String headerValue) {
+        var builder = FileService.builder()
+            .authenticator(mockAuthenticator)
+            .baseUrl(BASE_URL);
+        if (headerKey.equals("X-IBM-Project-ID"))
+            builder.projectId(headerValue);
+        else
+            builder.spaceId(headerValue);
+        return builder.build();
+    }
 
-            var error = assertThrows(RuntimeException.class, () -> service.retrieve("job"));
+    private BatchService buildBatchService(String headerKey, String headerValue, FileService fileService) {
+        var builder = BatchService.builder()
+            .authenticator(mockAuthenticator)
+            .endpoint(ENDPOINT)
+            .fileService(fileService)
+            .baseUrl(BASE_URL);
+        if (headerKey.equals("X-IBM-Project-ID"))
+            builder.projectId(headerValue);
+        else
+            builder.spaceId(headerValue);
+        return builder.build();
+    }
 
-            assertInstanceOf(HttpTimeoutException.class, error.getCause());
-        }
+    private void stubFileUpload(String headerKey, String headerValue) {
+        stubFileUpload(headerKey, headerValue, FILE_UPLOAD_RESPONSE);
+    }
+
+    private void stubFileUpload(String headerKey, String headerValue, String response) {
+        wireMock.stubFor(post("/ml/v1/files?version=%s".formatted(API_VERSION))
+            .withHeader(headerKey, equalTo(headerValue))
+            .withMultipartRequestBody(
+                aMultipart()
+                    .withName("purpose")
+                    .withBody(equalTo("batch"))
+            )
+            .withMultipartRequestBody(
+                aMultipart()
+                    .withName("file")
+                    .withHeader("Content-Type", containing("application/octet-stream"))
+            )
+            .willReturn(aResponse()
+                .withStatus(200)
+                .withBody(response)));
     }
 }

@@ -1127,12 +1127,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         cosServer.verify(1, deleteRequestedFor(urlEqualTo(path)));
     }
 
-    private static Stream<Arguments> incompleteCosJsonErrors() {
-        return Stream.of("application/json", "application/problem+json", "Application/JSON")
-            .flatMap(contentType -> Stream.of("{}", "{\"message\":\"Not found\"}")
-                .map(body -> Arguments.of(contentType, body)));
-    }
-
     @ParameterizedTest
     @ValueSource(strings = { "<Message>The specified key does not exist.</Message>", "" })
     void should_map_cos_file_not_found_without_optional_xml_fields(String message) {
@@ -1650,7 +1644,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             ex.getMessage());
     }
 
-
     @Test
     void should_throw_exception_when_fetching_page_images_output() throws URISyntaxException {
 
@@ -1696,6 +1689,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         assertEquals("The fetch operation cannot be executed for the type \"page_images\"",
             ex.getMessage());
     }
+
 
     @Test
     void should_handle_long_running_extraction_with_retries() throws Exception {
@@ -2317,7 +2311,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         verify(mockProjectService, times(1)).findProject("projectid");
     }
 
-
     @Test
     void should_upload_file_successfully() throws Exception {
 
@@ -2329,6 +2322,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         assertTrue(textExtractionService.uploadFile(file));
     }
+
 
     @Test
     void should_upload_file_with_different_api_key() throws Exception {
@@ -2385,7 +2379,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         assertTrue(ex.getCause() instanceof FileNotFoundException);
     }
 
-
     @Test
     void should_retain_uploaded_file_when_the_creation_status_is_uncertain() throws Exception {
 
@@ -2410,6 +2403,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         cosServer.verify(1, putRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
         verify(mockAuthenticator, never()).tokenAsync();
     }
+
 
     @ParameterizedTest
     @ValueSource(ints = { 204, 404, 409 })
@@ -2826,55 +2820,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         cosServer.verify(2, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
         watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions")));
         watsonxServer.verify(1, getRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
-    }
-
-    private void mockServers(String outputFileName, boolean deleteUploadedFile, boolean deleteOutputFile) {
-
-        // Mock the upload local file operation.
-        cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
-            .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .willReturn(aResponse().withStatus(200)));
-
-        // Mock extracted file result.
-        cosServer.stubFor(get("/%s/%s".formatted(BUCKET_NAME, outputFileName))
-            .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .willReturn(aResponse().withStatus(200).withBody("Hello")));
-
-
-        if (deleteUploadedFile) {
-            // Mock delete uploaded file.
-            cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
-                .withHeader("Authorization", equalTo("Bearer my-super-token"))
-                .willReturn(aResponse().withStatus(200)));
-        }
-
-        if (deleteOutputFile) {
-            // Mock delete extracted file.
-            cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, outputFileName))
-                .withHeader("Authorization", equalTo("Bearer my-super-token"))
-                .willReturn(aResponse().withStatus(200)));
-        }
-
-        // Mock start extraction.
-        watsonxServer.stubFor(post("/ml/v1/text/extractions?version=%s".formatted(API_VERSION))
-            .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .withHeader("Content-Type", equalTo("application/json"))
-            .withHeader("Accept", equalTo("application/json"))
-            .willReturn(aResponse()
-                .withStatus(200)
-                .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID, FILE_NAME, BUCKET_NAME, outputFileName, BUCKET_NAME,
-                    "submitted"))
-            ));
-
-        // Mock result extraction.
-        watsonxServer.stubFor(get("/ml/v1/text/extractions/%s?version=%s&project_id=%s".formatted(PROCESS_EXTRACTION_ID, API_VERSION, "projectid"))
-            .withHeader("Authorization", equalTo("Bearer my-super-token"))
-            .withHeader("Accept", equalTo("application/json"))
-            .willReturn(aResponse()
-                .withStatus(200)
-                .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID, FILE_NAME, BUCKET_NAME, outputFileName, BUCKET_NAME,
-                    "completed"))
-            ));
     }
 
     @Test
@@ -3730,7 +3675,6 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
     }
 
-
     @Test
     void should_return_result_even_when_cleanup_throws_during_container_reference_cleanup() throws Exception {
 
@@ -3798,6 +3742,62 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         protected boolean upload(UploadRequest request) {
             return client.upload(request);
         }
+    }
+
+
+    private static Stream<Arguments> incompleteCosJsonErrors() {
+        return Stream.of("application/json", "application/problem+json", "Application/JSON")
+            .flatMap(contentType -> Stream.of("{}", "{\"message\":\"Not found\"}")
+                .map(body -> Arguments.of(contentType, body)));
+    }
+
+    private void mockServers(String outputFileName, boolean deleteUploadedFile, boolean deleteOutputFile) {
+
+        // Mock the upload local file operation.
+        cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
+            .withHeader("Authorization", equalTo("Bearer my-super-token"))
+            .willReturn(aResponse().withStatus(200)));
+
+        // Mock extracted file result.
+        cosServer.stubFor(get("/%s/%s".formatted(BUCKET_NAME, outputFileName))
+            .withHeader("Authorization", equalTo("Bearer my-super-token"))
+            .willReturn(aResponse().withStatus(200).withBody("Hello")));
+
+
+        if (deleteUploadedFile) {
+            // Mock delete uploaded file.
+            cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
+                .withHeader("Authorization", equalTo("Bearer my-super-token"))
+                .willReturn(aResponse().withStatus(200)));
+        }
+
+        if (deleteOutputFile) {
+            // Mock delete extracted file.
+            cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, outputFileName))
+                .withHeader("Authorization", equalTo("Bearer my-super-token"))
+                .willReturn(aResponse().withStatus(200)));
+        }
+
+        // Mock start extraction.
+        watsonxServer.stubFor(post("/ml/v1/text/extractions?version=%s".formatted(API_VERSION))
+            .withHeader("Authorization", equalTo("Bearer my-super-token"))
+            .withHeader("Content-Type", equalTo("application/json"))
+            .withHeader("Accept", equalTo("application/json"))
+            .willReturn(aResponse()
+                .withStatus(200)
+                .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID, FILE_NAME, BUCKET_NAME, outputFileName, BUCKET_NAME,
+                    "submitted"))
+            ));
+
+        // Mock result extraction.
+        watsonxServer.stubFor(get("/ml/v1/text/extractions/%s?version=%s&project_id=%s".formatted(PROCESS_EXTRACTION_ID, API_VERSION, "projectid"))
+            .withHeader("Authorization", equalTo("Bearer my-super-token"))
+            .withHeader("Accept", equalTo("application/json"))
+            .willReturn(aResponse()
+                .withStatus(200)
+                .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID, FILE_NAME, BUCKET_NAME, outputFileName, BUCKET_NAME,
+                    "completed"))
+            ));
     }
 
 }

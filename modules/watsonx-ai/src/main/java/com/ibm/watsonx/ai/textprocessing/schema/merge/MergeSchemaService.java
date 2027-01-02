@@ -190,6 +190,45 @@ public class MergeSchemaService extends ScopedService {
         return client.deleteRequest(request);
     }
 
+    /**
+     * Returns a new {@link Builder} instance.
+     * <p>
+     * <b>Example usage:</b>
+     *
+     * <pre>{@code
+     * MergeSchemaService mergeSchemaService = MergeSchemaService.builder()
+     *   .baseUrl("https://...")    // or use CloudRegion
+     *   .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
+     *   .projectId("project-id")
+     *   .build();
+     *
+     * List<Schema> schemas = ...; // Get schemas from CreateSchemaService
+     * MergeSchemaResult result = mergeSchemaService.mergeSchemaAndFetch(schemas);
+     * }</pre>
+     *
+     * @return {@link Builder} instance.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class for constructing {@link MergeSchemaService} instances with configurable parameters.
+     */
+    public final static class Builder extends ScopedService.Builder<Builder> {
+
+        private Builder() {}
+
+        /**
+         * Builds an {@link MergeSchemaService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link MergeSchemaService}
+         */
+        public MergeSchemaService build() {
+            return new MergeSchemaService(this);
+        }
+    }
+
     //
     // Retrieves the results of a merge schema request by its unique identifier.
     //
@@ -353,44 +392,5 @@ public class MergeSchemaService extends ScopedService {
             default -> throw new MergeSchemaException("generic_error",
                 "Status %s not managed".formatted(status));
         };
-    }
-
-    /**
-     * Returns a new {@link Builder} instance.
-     * <p>
-     * <b>Example usage:</b>
-     *
-     * <pre>{@code
-     * MergeSchemaService mergeSchemaService = MergeSchemaService.builder()
-     *   .baseUrl("https://...")    // or use CloudRegion
-     *   .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
-     *   .projectId("project-id")
-     *   .build();
-     *
-     * List<Schema> schemas = ...; // Get schemas from CreateSchemaService
-     * MergeSchemaResult result = mergeSchemaService.mergeSchemaAndFetch(schemas);
-     * }</pre>
-     *
-     * @return {@link Builder} instance.
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Builder class for constructing {@link MergeSchemaService} instances with configurable parameters.
-     */
-    public final static class Builder extends ScopedService.Builder<Builder> {
-
-        private Builder() {}
-
-        /**
-         * Builds an {@link MergeSchemaService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link MergeSchemaService}
-         */
-        public MergeSchemaService build() {
-            return new MergeSchemaService(this);
-        }
     }
 }

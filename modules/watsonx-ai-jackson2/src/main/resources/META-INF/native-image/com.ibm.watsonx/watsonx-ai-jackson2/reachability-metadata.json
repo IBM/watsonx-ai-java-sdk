@@ -7528,6 +7528,9 @@
       "type": "java.lang.IllegalArgumentException"
     },
     {
+      "type": "java.lang.IllegalStateException"
+    },
+    {
       "type": "java.lang.Integer",
       "methods": [
         {
@@ -8528,9 +8531,6 @@
       "type": "java.time.Duration"
     },
     {
-      "type": "java.time.format.DateTimeFormatterBuilder$DateTimePrinterParser[]"
-    },
-    {
       "type": "java.time.temporal.ChronoUnit"
     },
     {
@@ -8706,6 +8706,9 @@
       ]
     },
     {
+      "type": "java.util.concurrent.CompletionException"
+    },
+    {
       "type": "java.util.concurrent.CompletionStage"
     },
     {
@@ -8787,6 +8790,9 @@
           "name": "val"
         }
       ]
+    },
+    {
+      "type": "java.util.concurrent.CountDownLatch"
     },
     {
       "type": "java.util.concurrent.DelayScheduler",
@@ -9976,6 +9982,78 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.ConsumerChatHandler",
+          "interfaces": [
+            "java.util.function.Consumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+          "interfaces": [
+            "java.util.function.BiConsumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.CompletableFuture",
+            "java.lang.Throwable"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+          "interfaces": [
+            "java.util.function.Consumer"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
           "interfaces": [
             "java.util.function.Function"
@@ -10005,6 +10083,29 @@
             "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
             "com.ibm.watsonx.ai.chat.ChatResponse$ResultChoice"
           ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+            "java.util.concurrent.CompletableFuture"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber",
+          "interfaces": [
+            "java.util.function.Supplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
         }
       ]
     },
@@ -10018,6 +10119,13 @@
         }
       },
       "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.ibm.watsonx.ai.chat.internal.DefaultChatSubscriber$1",
+            "com.ibm.watsonx.ai.chat.SseEventProcessor$ProcessResult"
+          ]
+        },
         {
           "name": "<init>",
           "parameterTypes": [
@@ -10663,24 +10771,6 @@
     {
       "type": {
         "lambda": {
-          "declaringClass": "java.time.temporal.TemporalAdjusters",
-          "interfaces": [
-            "java.time.temporal.TemporalAdjuster"
-          ]
-        }
-      },
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "int"
-          ]
-        }
-      ]
-    },
-    {
-      "type": {
-        "lambda": {
           "declaringClass": "java.util.ArrayDeque",
           "interfaces": [
             "java.util.function.Consumer"
@@ -10782,6 +10872,24 @@
         {
           "name": "<init>",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.concurrent.Executors$AutoShutdownDelegatedExecutorService",
+          "interfaces": [
+            "java.lang.Runnable"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.concurrent.ExecutorService"
+          ]
         }
       ]
     },
@@ -11162,6 +11270,38 @@
     {
       "type": {
         "lambda": {
+          "declaringClass": "java.util.stream.IntPipeline",
+          "interfaces": [
+            "java.util.function.IntFunction"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.stream.IntPipeline",
+          "interfaces": [
+            "java.util.function.ToIntFunction"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
           "declaringClass": "java.util.stream.MatchOps",
           "interfaces": [
             "java.util.function.Supplier"
@@ -11215,6 +11355,42 @@
           "name": "<init>",
           "parameterTypes": [
             "java.util.stream.Sink"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.stream.StreamSpliterators$IntWrappingSpliterator",
+          "interfaces": [
+            "java.util.function.BooleanSupplier"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.stream.StreamSpliterators$IntWrappingSpliterator"
+          ]
+        }
+      ]
+    },
+    {
+      "type": {
+        "lambda": {
+          "declaringClass": "java.util.stream.StreamSpliterators$IntWrappingSpliterator",
+          "interfaces": [
+            "java.util.stream.Sink$OfInt"
+          ]
+        }
+      },
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.stream.SpinedBuffer$OfInt"
           ]
         }
       ]
@@ -11400,9 +11576,6 @@
     },
     {
       "glob": "META-INF/services/java.net.spi.InetAddressResolverProvider"
-    },
-    {
-      "glob": "META-INF/services/java.time.zone.ZoneRulesProvider"
     },
     {
       "glob": "META-INF/services/javax.xml.parsers.DocumentBuilderFactory"

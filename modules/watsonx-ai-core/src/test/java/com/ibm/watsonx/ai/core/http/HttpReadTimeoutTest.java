@@ -157,17 +157,17 @@ class HttpReadTimeoutTest {
             server.start();
         }
 
+        @Override
+        public void close() {
+            release.countDown();
+            server.stop(0);
+        }
+
         private HttpRequest request() {
             return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getAddress().getPort()))
                 .timeout(Duration.ofSeconds(5))
                 .GET()
                 .build();
-        }
-
-        @Override
-        public void close() {
-            release.countDown();
-            server.stop(0);
         }
     }
 }

@@ -109,15 +109,6 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
         createSchemaService = serviceBuilder().build();
     }
 
-    private CreateSchemaService.Builder serviceBuilder() {
-        return CreateSchemaService.builder()
-            .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
-            .cosUrl("http://localhost:%s".formatted(cosServer.getPort()))
-            .authenticator(mockAuthenticator)
-            .projectId("project-id")
-            .documentReference(CosReference.of("connection_id", "my-bucket"));
-    }
-
     @Test
     void should_start_create_schema_for_an_existing_container_document_without_a_cos_url() throws Exception {
         when(mockAuthenticator.token()).thenReturn("token");
@@ -1188,6 +1179,15 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
             () -> createSchemaService.uploadFile(file));
         assertEquals(ex.code(), "file_not_found");
         assertTrue(ex.getCause() instanceof FileNotFoundException);
+    }
+
+    private CreateSchemaService.Builder serviceBuilder() {
+        return CreateSchemaService.builder()
+            .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
+            .cosUrl("http://localhost:%s".formatted(cosServer.getPort()))
+            .authenticator(mockAuthenticator)
+            .projectId("project-id")
+            .documentReference(CosReference.of("connection_id", "my-bucket"));
     }
 
     private void mockServers(boolean deleteUploadedFile) throws Exception {

@@ -199,57 +199,6 @@ public class ChatResponse {
         return toAssistantMessage(0);
     }
 
-    private void requireChoices() {
-        if (isNull(choices) || choices.isEmpty())
-            throw new EmptyChatResponseException(
-                "The chat response contains no choices",
-                this,
-                FinishReason.INCOMPLETE,
-                EmptyChatResponseException.NO_CHOICE);
-    }
-
-    private AssistantMessage toAssistantMessage(int index) {
-        var choice = choices.get(index);
-        var message = choice.message();
-        var finishReason = FinishReason.fromValue(choice.finishReason());
-
-        if (isNull(message))
-            throw new EmptyChatResponseException(
-                "The choice at index %s contains no message".formatted(index),
-                this,
-                finishReason,
-                index);
-
-        String content;
-        String thinking;
-
-        if (isNull(extractionTags)) {
-            content = message.content();
-            thinking = message.reasoningContent();
-        } else {
-            content = extractionTags.extractResponse(message.content());
-            content = isNull(content) ? message.content() : content;
-            thinking = extractionTags.extractThinking(message.content());
-        }
-
-        var toolCalls = finishReason == FinishReason.CONTENT_FILTER ? null : message.toolCalls();
-        if ((isNull(content) || content.isBlank()) &&
-            (isNull(message.refusal()) || message.refusal().isBlank()) &&
-            (isNull(toolCalls) || toolCalls.isEmpty()))
-            throw new EmptyChatResponseException(
-                "The model generated no content, tool calls or refusal (finish reason: %s)".formatted(finishReason),
-                this,
-                finishReason,
-                index);
-
-        return new AssistantMessage(
-            content,
-            thinking,
-            null,
-            message.refusal(),
-            toolCalls);
-    }
-
     /**
      * Creates a builder initialized with the current state of this {@code ChatResponse}.
      *
@@ -374,6 +323,57 @@ public class ChatResponse {
         public ChatResponse build() {
             return new ChatResponse(this);
         }
+    }
+
+    private void requireChoices() {
+        if (isNull(choices) || choices.isEmpty())
+            throw new EmptyChatResponseException(
+                "The chat response contains no choices",
+                this,
+                FinishReason.INCOMPLETE,
+                EmptyChatResponseException.NO_CHOICE);
+    }
+
+    private AssistantMessage toAssistantMessage(int index) {
+        var choice = choices.get(index);
+        var message = choice.message();
+        var finishReason = FinishReason.fromValue(choice.finishReason());
+
+        if (isNull(message))
+            throw new EmptyChatResponseException(
+                "The choice at index %s contains no message".formatted(index),
+                this,
+                finishReason,
+                index);
+
+        String content;
+        String thinking;
+
+        if (isNull(extractionTags)) {
+            content = message.content();
+            thinking = message.reasoningContent();
+        } else {
+            content = extractionTags.extractResponse(message.content());
+            content = isNull(content) ? message.content() : content;
+            thinking = extractionTags.extractThinking(message.content());
+        }
+
+        var toolCalls = finishReason == FinishReason.CONTENT_FILTER ? null : message.toolCalls();
+        if ((isNull(content) || content.isBlank()) &&
+            (isNull(message.refusal()) || message.refusal().isBlank()) &&
+            (isNull(toolCalls) || toolCalls.isEmpty()))
+            throw new EmptyChatResponseException(
+                "The model generated no content, tool calls or refusal (finish reason: %s)".formatted(finishReason),
+                this,
+                finishReason,
+                index);
+
+        return new AssistantMessage(
+            content,
+            thinking,
+            null,
+            message.refusal(),
+            toolCalls);
     }
 
     @Override

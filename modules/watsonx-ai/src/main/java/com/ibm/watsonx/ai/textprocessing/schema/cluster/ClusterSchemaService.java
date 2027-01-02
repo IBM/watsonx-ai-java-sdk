@@ -237,6 +237,42 @@ public class ClusterSchemaService extends ScopedService {
         return client.deleteRequest(request);
     }
 
+    /**
+     * Returns a new {@link Builder} instance.
+     * <p>
+     * <b>Example usage:</b>
+     *
+     * <pre>{@code
+     * ClusterSchemaService clusterSchemaService = ClusterSchemaService.builder()
+     *     .baseUrl("https://...")
+     *     .apiKey("my-api-key")
+     *     .projectId("project-id")
+     *     .build();
+     * }</pre>
+     *
+     * @return {@link Builder} instance.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class for constructing {@link ClusterSchemaService} instances with configurable parameters.
+     */
+    public static final class Builder extends ScopedService.Builder<Builder> {
+
+        private Builder() {}
+
+        /**
+         * Builds a {@link ClusterSchemaService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link ClusterSchemaService}
+         */
+        public ClusterSchemaService build() {
+            return new ClusterSchemaService(this);
+        }
+    }
+
     //
     // Retrieves the results of a cluster schema request by its unique identifier.
     //
@@ -408,42 +444,6 @@ public class ClusterSchemaService extends ScopedService {
         } finally {
             if (wasInterrupted)
                 Thread.currentThread().interrupt();
-        }
-    }
-
-    /**
-     * Returns a new {@link Builder} instance.
-     * <p>
-     * <b>Example usage:</b>
-     *
-     * <pre>{@code
-     * ClusterSchemaService clusterSchemaService = ClusterSchemaService.builder()
-     *     .baseUrl("https://...")
-     *     .apiKey("my-api-key")
-     *     .projectId("project-id")
-     *     .build();
-     * }</pre>
-     *
-     * @return {@link Builder} instance.
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Builder class for constructing {@link ClusterSchemaService} instances with configurable parameters.
-     */
-    public static final class Builder extends ScopedService.Builder<Builder> {
-
-        private Builder() {}
-
-        /**
-         * Builds a {@link ClusterSchemaService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link ClusterSchemaService}
-         */
-        public ClusterSchemaService build() {
-            return new ClusterSchemaService(this);
         }
     }
 }

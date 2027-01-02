@@ -83,6 +83,8 @@ public final class ContainerStorage {
         });
     }
 
+    private record Scope(String projectId, String spaceId) {}
+
     private StorageOperations forProject(String projectId) {
         var service = projectService;
         if (service == null) {
@@ -141,6 +143,4 @@ public final class ContainerStorage {
         return StorageFactory.cos(url.replaceFirst("/$", ""), bucket, authenticator, cosAuthenticator, httpClient, timeout,
             logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
     }
-
-    private record Scope(String projectId, String spaceId) {}
 }

@@ -456,6 +456,140 @@ public class TextClassificationService extends ScopedService {
         return client.deleteClassification(request);
     }
 
+    /**
+     * Returns a new {@link Builder} instance.
+     * <p>
+     * <b>Example usage:</b>
+     *
+     * <pre>{@code
+     * TextClassificationService textClassificationService = TextClassificationService.builder()
+     *     .baseUrl("https://...")    // or use CloudRegion
+     *     .cosUrl("https://...")     // or use CosUrl
+     *     .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
+     *     .projectId("project-id")
+     *     .documentReference(CosReference.of("<connection_id>", "<bucket-name>"))
+     *     .build();
+     *
+     * TextClassificationResponse response = textClassificationService.startClassification("myfile.pdf");
+     * }</pre>
+     *
+     * @return {@link Builder} instance.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class for constructing {@link TextClassificationService} instances with configurable parameters.
+     */
+    public final static class Builder extends ScopedService.Builder<Builder> {
+        private String cosUrl;
+        private Authenticator cosAuthenticator;
+        private DocumentReference documentReference;
+        private ProjectService projectService;
+        private String platformUrl;
+
+        private Builder() {}
+
+        /**
+         * Specifies the Cloud Object Storage (COS) base URL to be used for reading and writing files.
+         *
+         * @param cosUrl The base COS URL as a string.
+         */
+        public Builder cosUrl(String cosUrl) {
+            this.cosUrl = cosUrl;
+            return this;
+        }
+
+        /**
+         * Specifies a custom authenticator for Cloud Object Storage (COS) operations.
+         * <p>
+         * This allows using a different API key or authentication method for COS when it is deployed in a different environment or region than the
+         * main service. If not specified, the main service authenticator will be used.
+         *
+         * @param cosAuthenticator The {@link Authenticator} to use for COS operations.
+         */
+        public Builder cosAuthenticator(Authenticator cosAuthenticator) {
+            this.cosAuthenticator = cosAuthenticator;
+            return this;
+        }
+
+        /**
+         * Specifies the Cloud Object Storage (COS) base URL to be used for reading and writing files.
+         *
+         * @param cosUrl A {@link CosUrl} instance wrapping the COS base URL.
+         */
+        public Builder cosUrl(CosUrl cosUrl) {
+            requireNonNull(cosUrl, "cosUrl cannot be null");
+            return cosUrl(cosUrl.value());
+        }
+
+        /**
+         * Specifies the Cloud Object Storage connection and bucket where the input files are stored.
+         *
+         * @param documentReference Reference to the Cloud Object Storage.
+         */
+        public Builder documentReference(CosReference documentReference) {
+            this.documentReference = documentReference;
+            return this;
+        }
+
+        /**
+         * Specifies the container path of the input document.
+         * <p>
+         * When using a container reference, {@code cosUrl} is not required on the builder.
+         *
+         * @param documentReference the {@link ContainerReference} for the input file.
+         */
+        public Builder documentReference(ContainerReference documentReference) {
+            this.documentReference = documentReference;
+            return this;
+        }
+
+        /**
+         * Specifies the reference to the input document, whether a {@link CosReference} or a {@link ContainerReference}.
+         *
+         * @param documentReference the {@link DocumentReference} for the input file.
+         */
+        public Builder documentReference(DocumentReference documentReference) {
+            this.documentReference = documentReference;
+            return this;
+        }
+
+        /**
+         * Specifies a {@link ProjectService} to use for resolving the COS bucket and endpoint URL when a {@link ContainerReference} is configured.
+         * <p>
+         * When not set, the service attempts to resolve the project storage automatically from the {@code baseUrl} if it matches a known
+         * {@link CloudRegion}. For custom or on-premise deployments where the base URL is not a standard cloud region, provide an explicit
+         * {@link ProjectService} instance here.
+         *
+         * @param projectService the {@link ProjectService} to use for project storage resolution
+         */
+        public Builder projectService(ProjectService projectService) {
+            this.projectService = projectService;
+            return this;
+        }
+
+        /**
+         * Sets the data platform base URL used to look up project and space container storage for a custom ML endpoint.
+         *
+         * @param platformUrl platform API URL without an API path
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
+            return this;
+        }
+
+        /**
+         * Builds a {@link TextClassificationService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link TextClassificationService}
+         */
+        public TextClassificationService build() {
+            return new TextClassificationService(this);
+        }
+    }
+
     private StorageOperations getOrResolveCosService() {
         return containerStorage.get(projectId, spaceId);
     }
@@ -713,139 +847,5 @@ public class TextClassificationService extends ScopedService {
         }
 
         return textClassificationResponse.entity().results();
-    }
-
-    /**
-     * Returns a new {@link Builder} instance.
-     * <p>
-     * <b>Example usage:</b>
-     *
-     * <pre>{@code
-     * TextClassificationService textClassificationService = TextClassificationService.builder()
-     *     .baseUrl("https://...")    // or use CloudRegion
-     *     .cosUrl("https://...")     // or use CosUrl
-     *     .apiKey("my-api-key")      // creates an IBM Cloud Authenticator
-     *     .projectId("project-id")
-     *     .documentReference(CosReference.of("<connection_id>", "<bucket-name>"))
-     *     .build();
-     *
-     * TextClassificationResponse response = textClassificationService.startClassification("myfile.pdf");
-     * }</pre>
-     *
-     * @return {@link Builder} instance.
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Builder class for constructing {@link TextClassificationService} instances with configurable parameters.
-     */
-    public final static class Builder extends ScopedService.Builder<Builder> {
-        private String cosUrl;
-        private Authenticator cosAuthenticator;
-        private DocumentReference documentReference;
-        private ProjectService projectService;
-        private String platformUrl;
-
-        private Builder() {}
-
-        /**
-         * Specifies the Cloud Object Storage (COS) base URL to be used for reading and writing files.
-         *
-         * @param cosUrl The base COS URL as a string.
-         */
-        public Builder cosUrl(String cosUrl) {
-            this.cosUrl = cosUrl;
-            return this;
-        }
-
-        /**
-         * Specifies a custom authenticator for Cloud Object Storage (COS) operations.
-         * <p>
-         * This allows using a different API key or authentication method for COS when it is deployed in a different environment or region than the
-         * main service. If not specified, the main service authenticator will be used.
-         *
-         * @param cosAuthenticator The {@link Authenticator} to use for COS operations.
-         */
-        public Builder cosAuthenticator(Authenticator cosAuthenticator) {
-            this.cosAuthenticator = cosAuthenticator;
-            return this;
-        }
-
-        /**
-         * Specifies the Cloud Object Storage (COS) base URL to be used for reading and writing files.
-         *
-         * @param cosUrl A {@link CosUrl} instance wrapping the COS base URL.
-         */
-        public Builder cosUrl(CosUrl cosUrl) {
-            requireNonNull(cosUrl, "cosUrl cannot be null");
-            return cosUrl(cosUrl.value());
-        }
-
-        /**
-         * Specifies the Cloud Object Storage connection and bucket where the input files are stored.
-         *
-         * @param documentReference Reference to the Cloud Object Storage.
-         */
-        public Builder documentReference(CosReference documentReference) {
-            this.documentReference = documentReference;
-            return this;
-        }
-
-        /**
-         * Specifies the container path of the input document.
-         * <p>
-         * When using a container reference, {@code cosUrl} is not required on the builder.
-         *
-         * @param documentReference the {@link ContainerReference} for the input file.
-         */
-        public Builder documentReference(ContainerReference documentReference) {
-            this.documentReference = documentReference;
-            return this;
-        }
-
-        /**
-         * Specifies the reference to the input document, whether a {@link CosReference} or a {@link ContainerReference}.
-         *
-         * @param documentReference the {@link DocumentReference} for the input file.
-         */
-        public Builder documentReference(DocumentReference documentReference) {
-            this.documentReference = documentReference;
-            return this;
-        }
-
-        /**
-         * Specifies a {@link ProjectService} to use for resolving the COS bucket and endpoint URL when a {@link ContainerReference} is configured.
-         * <p>
-         * When not set, the service attempts to resolve the project storage automatically from the {@code baseUrl} if it matches a known
-         * {@link CloudRegion}. For custom or on-premise deployments where the base URL is not a standard cloud region, provide an explicit
-         * {@link ProjectService} instance here.
-         *
-         * @param projectService the {@link ProjectService} to use for project storage resolution
-         */
-        public Builder projectService(ProjectService projectService) {
-            this.projectService = projectService;
-            return this;
-        }
-
-        /**
-         * Sets the data platform base URL used to look up project and space container storage for a custom ML endpoint.
-         *
-         * @param platformUrl platform API URL without an API path
-         */
-        public Builder platformUrl(String platformUrl) {
-            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
-            return this;
-        }
-
-        /**
-         * Builds a {@link TextClassificationService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link TextClassificationService}
-         */
-        public TextClassificationService build() {
-            return new TextClassificationService(this);
-        }
     }
 }

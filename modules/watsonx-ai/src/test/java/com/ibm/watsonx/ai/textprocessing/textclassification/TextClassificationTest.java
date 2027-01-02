@@ -2088,6 +2088,24 @@ public class TextClassificationTest extends AbstractWatsonxTest {
     }
 
 
+    @Nested
+    class UploadReplay extends AbstractDocumentUploadReplayTest {
+
+        private TextClassificationRestClient client;
+
+        @BeforeEach
+        void createClient() {
+            client = TextClassificationRestClient.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+                .cosUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+                .version(API_VERSION).timeout(Duration.ofSeconds(10)).authenticator(mockAuthenticator).build();
+        }
+
+        @Override
+        protected boolean upload(UploadRequest request) {
+            return client.upload(request);
+        }
+    }
+
     private void mockServers(boolean deleteUploadedFile) throws Exception {
 
         var JOB = Files.readString(Path.of(ClassLoader.getSystemResource("classification_job.json").toURI()));
@@ -2126,24 +2144,6 @@ public class TextClassificationTest extends AbstractWatsonxTest {
                 .withStatus(200)
                 .withBody(RESPONSE)
             ));
-    }
-
-    @Nested
-    class UploadReplay extends AbstractDocumentUploadReplayTest {
-
-        private TextClassificationRestClient client;
-
-        @BeforeEach
-        void createClient() {
-            client = TextClassificationRestClient.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
-                .cosUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
-                .version(API_VERSION).timeout(Duration.ofSeconds(10)).authenticator(mockAuthenticator).build();
-        }
-
-        @Override
-        protected boolean upload(UploadRequest request) {
-            return client.upload(request);
-        }
     }
 
 }

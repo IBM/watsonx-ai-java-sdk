@@ -118,21 +118,6 @@ class ContainerReferenceVirtualThreadTest {
         }
     }
 
-    private static boolean isDuringProjectLookup(RecordedEvent event) {
-        var trace = event.getStackTrace();
-        return trace != null && trace.getFrames().stream().anyMatch(frame -> {
-            var method = frame.getMethod();
-            return ProjectService.class.getName().equals(method.getType().getName()) && "findProject".equals(method.getName());
-        });
-    }
-
-    private static long runOnVirtualThread(Callable<Void> action) throws Exception {
-        var task = new FutureTask<>(action);
-        var thread = (Thread) Thread.class.getMethod("startVirtualThread", Runnable.class).invoke(null, task);
-        task.get(10, SECONDS);
-        return thread.getId();
-    }
-
     private static final class LocalAuthenticator implements Authenticator {
         @Override
         public String token() {
@@ -148,5 +133,20 @@ class ContainerReferenceVirtualThreadTest {
         public String scheme() {
             return "Bearer";
         }
+    }
+
+    private static boolean isDuringProjectLookup(RecordedEvent event) {
+        var trace = event.getStackTrace();
+        return trace != null && trace.getFrames().stream().anyMatch(frame -> {
+            var method = frame.getMethod();
+            return ProjectService.class.getName().equals(method.getType().getName()) && "findProject".equals(method.getName());
+        });
+    }
+
+    private static long runOnVirtualThread(Callable<Void> action) throws Exception {
+        var task = new FutureTask<>(action);
+        var thread = (Thread) Thread.class.getMethod("startVirtualThread", Runnable.class).invoke(null, task);
+        task.get(10, SECONDS);
+        return thread.getId();
     }
 }

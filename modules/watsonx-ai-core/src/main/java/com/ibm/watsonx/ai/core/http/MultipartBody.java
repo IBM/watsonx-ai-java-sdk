@@ -102,11 +102,6 @@ public final class MultipartBody {
         }
     }
 
-    // Escapes characters that could break out of the Content-Disposition header.
-    private static String escape(String value) {
-        return value.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22");
-    }
-
     /**
      * Returns a new {@link Builder} instance.
      * <p>
@@ -199,5 +194,10 @@ public final class MultipartBody {
 
             return new MultipartBody(parts);
         }
+    }
+
+    // Escapes characters that could break out of the Content-Disposition header.
+    private static String escape(String value) {
+        return value.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22");
     }
 }
