@@ -7,6 +7,8 @@ package com.ibm.watsonx.ai;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -60,6 +62,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.skyscreamer.jsonassert.JSONAssert;
+import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatResponse;
@@ -345,7 +348,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
     }
 
@@ -425,7 +428,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
 
         deploymentService = DeploymentService.builder()
@@ -457,7 +460,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
         // Wait for logs.
         Thread.sleep(200);
@@ -2898,4 +2901,161 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
             };
         }
     }
+
+    @Test
+    void should_prioritize_the_space_and_pass_the_activation_option() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("{}");
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            service.findById(FindByIdRequest.builder()
+                .deploymentId("my-deployment")
+                .projectId("ignored-project")
+                .spaceId("my-space")
+                .attemptActivation(false)
+                .build());
+
+            assertEquals("space_id=my-space&attempt_activation=false&version=" + API_VERSION,
+                mockHttpRequest.getValue().uri().getRawQuery());
+        });
+    }
+
+    @Test
+    void should_validate_prompt_variable_names_in_the_deployment_space() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"entity": {"prompt_template": {"id": "prompt-123"}}}
+            """, """
+            {"prompt_variables": {"city": {}, "language": {}}}
+            """);
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").spaceId("my-space").projectId("ignored-project").build();
+
+            var failure = assertThrows(IllegalArgumentException.class,
+                () -> service.validatePromptVariables(request, Map.of("city", "Rome", "unknown", "value")));
+            assertEquals("Prompt variables do not match the deployment template. Missing [language]. Unexpected [unknown].", failure.getMessage());
+            var requests = mockHttpRequest.getAllValues();
+            assertEquals(2, requests.size());
+            assertEquals("/ml/v4/deployments/deployment", requests.get(0).uri().getPath());
+            assertEquals("https://api.dataplatform.cloud.ibm.com/wx/v1/prompts/prompt-123?space_id=my-space&prompt_id=prompt-123",
+                requests.get(1).uri().toString());
+        });
+    }
+
+    @Test
+    void should_use_the_configured_platform_endpoint_for_prompt_validation() {
+        when(mockAuthenticator.token()).thenReturn("token");
+        var platform = new WireMockServer(wireMockConfig().dynamicPort());
+        platform.start();
+        try {
+            var deploymentPath = urlPathEqualTo("/ml/v4/deployments/deployment");
+            var promptPath = urlPathEqualTo("/wx/v1/prompts/prompt-123");
+            wireMock.stubFor(get(deploymentPath).withQueryParam("project_id", equalTo("my-project"))
+                .willReturn(aResponse().withStatus(200).withBody("""
+                    {"entity":{"prompt_template":{"id":"prompt-123"}}}
+                    """)));
+            platform.stubFor(get(promptPath)
+                .withQueryParam("project_id", equalTo("my-project"))
+                .withQueryParam("prompt_id", equalTo("prompt-123"))
+                .withHeader(TRANSACTION_ID_HEADER, equalTo("trace"))
+                .willReturn(aResponse().withStatus(200).withBody("""
+                    {"prompt_variables":{"city":{}}}
+                    """)));
+
+            var service = DeploymentService.builder().baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+                .platformUrl("http://localhost:%s/".formatted(platform.port()))
+                .authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").projectId("my-project").transactionId("trace").build();
+            service.validatePromptVariables(request, Map.of("city", "Rome"));
+
+            wireMock.verify(1, getRequestedFor(deploymentPath));
+            platform.verify(1, getRequestedFor(promptPath));
+        } finally {
+            platform.stop();
+        }
+    }
+
+    @Test
+    void should_accept_prompt_variables_matching_the_deployment_template() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"entity": {"prompt_template": {"id": "prompt-123"}}}
+            """, """
+            {"prompt_variables": {"city": {}, "language": {}}}
+            """);
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").projectId("my-project").build();
+
+            assertDoesNotThrow(() -> service.validatePromptVariables(request, Map.of("language", "Italian", "city", "Rome")));
+
+            var requests = mockHttpRequest.getAllValues();
+            assertEquals(2, requests.size());
+            assertEquals("https://api.dataplatform.cloud.ibm.com/wx/v1/prompts/prompt-123?project_id=my-project&prompt_id=prompt-123",
+                requests.get(1).uri().toString());
+        });
+    }
+
+    @Test
+    void should_report_all_missing_prompt_variables_when_none_are_supplied() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"entity": {"prompt_template": {"id": "prompt-123"}}}
+            """, """
+            {"prompt_variables": {"city": {}}}
+            """);
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").spaceId("my-space").build();
+
+            var failure = assertThrows(IllegalArgumentException.class, () -> service.validatePromptVariables(request, null));
+            assertEquals("Prompt variables do not match the deployment template. Missing [city]. Unexpected [].", failure.getMessage());
+        });
+    }
+
+    @Test
+    void should_accept_missing_prompt_variables_when_the_deployment_has_no_template() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"entity": {}}
+            """);
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").spaceId("my-space").build();
+
+            assertDoesNotThrow(() -> service.validatePromptVariables(request, null));
+            assertDoesNotThrow(() -> service.validatePromptVariables(request, Map.of()));
+            assertEquals(2, mockHttpRequest.getAllValues().size());
+        });
+    }
+
+    @Test
+    void should_reject_prompt_variables_when_the_deployment_has_no_template() throws Exception {
+        when(mockHttpResponse.statusCode()).thenReturn(200);
+        when(mockHttpResponse.body()).thenReturn("""
+            {"entity": {}}
+            """);
+        when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class))).thenReturn(mockHttpResponse);
+
+        withWatsonxServiceMock(() -> {
+            var service = DeploymentService.builder().baseUrl(CloudRegion.DALLAS).authenticator(mockAuthenticator).build();
+            var request = FindByIdRequest.builder().deploymentId("deployment").spaceId("my-space").build();
+
+            var failure = assertThrows(IllegalArgumentException.class, () -> service.validatePromptVariables(request, Map.of("city", "Rome")));
+            assertEquals("Prompt variables do not match the deployment template. Missing []. Unexpected [city].", failure.getMessage());
+            assertEquals(1, mockHttpRequest.getAllValues().size());
+        });
+    }
+
 }

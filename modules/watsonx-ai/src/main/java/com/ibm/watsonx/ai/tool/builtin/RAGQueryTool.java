@@ -9,12 +9,14 @@ import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Function;
 import com.ibm.watsonx.ai.chat.ExecutableTool;
 import com.ibm.watsonx.ai.chat.model.Tool;
 import com.ibm.watsonx.ai.chat.model.ToolArguments;
 import com.ibm.watsonx.ai.chat.model.schema.JsonSchema;
 import com.ibm.watsonx.ai.core.Experimental;
-import com.ibm.watsonx.ai.tool.ToolRequest;
+import com.ibm.watsonx.ai.core.exception.WatsonxException;
+import com.ibm.watsonx.ai.tool.ToolRequest.UnstructuredInput;
 import com.ibm.watsonx.ai.tool.ToolService;
 
 /**
@@ -41,13 +43,15 @@ public class RAGQueryTool implements ExecutableTool {
     private final Tool TOOL_SCHEMA;
 
     private final ToolService toolService;
+    private final Function<UnstructuredInput, String> fallback;
     private final String projectId;
     private final String spaceId;
     private final List<String> vectorIndexIds;
     private final String description;
 
     private RAGQueryTool(Builder builder) {
-        toolService = requireNonNull(builder.toolService, "ToolService cannot be null");
+        fallback = builder.fallback;
+        toolService = fallback == null ? requireNonNull(builder.toolService, "ToolService cannot be null") : builder.toolService;
         vectorIndexIds = List.copyOf(requireNonNull(builder.vectorIndexIds, "vectorIndexIds cannot be null"));
         projectId = builder.projectId;
         spaceId = builder.spaceId;
@@ -115,7 +119,16 @@ public class RAGQueryTool implements ExecutableTool {
         else
             config.put("vectorIndexIds", vectorIndexIds);
 
-        return toolService.run(ToolRequest.unstructuredInput("RAGQuery", input, config));
+        var request = new UnstructuredInput("RAGQuery", input, config);
+        if (toolService == null)
+            return fallback.apply(request);
+        try {
+            return toolService.run(request);
+        } catch (WatsonxException failure) {
+            if (fallback == null || (failure.statusCode() != 404 && failure.statusCode() != 410))
+                throw failure;
+            return fallback.apply(request);
+        }
     }
 
     /**
@@ -145,6 +158,7 @@ public class RAGQueryTool implements ExecutableTool {
      */
     public static final class Builder {
         private ToolService toolService;
+        private Function<UnstructuredInput, String> fallback;
         private String projectId;
         private String spaceId;
         private List<String> vectorIndexIds;
@@ -159,6 +173,18 @@ public class RAGQueryTool implements ExecutableTool {
          */
         public Builder toolService(ToolService toolService) {
             this.toolService = toolService;
+            return this;
+        }
+
+        /**
+         * Sets the application's vector search implementation to use when a RAG request returns HTTP 404 or 410. With only a fallback configured, the
+         * tool calls it directly.
+         *
+         * @param fallback the retriever receiving the query and its project or space and vector index configuration
+         * @return this builder
+         */
+        public Builder fallback(Function<UnstructuredInput, String> fallback) {
+            this.fallback = requireNonNull(fallback, "fallback cannot be null");
             return this;
         }
 

@@ -21,10 +21,12 @@ import com.ibm.watsonx.ai.WatsonxParameters;
  */
 public final class FindByIdRequest extends WatsonxParameters {
     private final String deploymentId;
+    private final Boolean attemptActivation;
 
     private FindByIdRequest(Builder builder) {
         super(builder);
         deploymentId = builder.deploymentId;
+        attemptActivation = builder.attemptActivation;
     }
 
     /**
@@ -34,6 +36,15 @@ public final class FindByIdRequest extends WatsonxParameters {
      */
     public String deploymentId() {
         return deploymentId;
+    }
+
+    /**
+     * Returns whether the server should try to activate a suspended deployment.
+     *
+     * @return the activation setting, or {@code null} to use the server default
+     */
+    public Boolean attemptActivation() {
+        return attemptActivation;
     }
 
     /**
@@ -59,6 +70,7 @@ public final class FindByIdRequest extends WatsonxParameters {
      */
     public final static class Builder extends WatsonxParameters.Builder<Builder> {
         private String deploymentId;
+        private Boolean attemptActivation;
 
         private Builder() {}
 
@@ -69,6 +81,17 @@ public final class FindByIdRequest extends WatsonxParameters {
          */
         public Builder deploymentId(String deploymentId) {
             this.deploymentId = deploymentId;
+            return this;
+        }
+
+        /**
+         * Requests activation when retrieving details for a suspended deployment.
+         *
+         * @param attemptActivation whether to attempt activation
+         * @return this builder
+         */
+        public Builder attemptActivation(Boolean attemptActivation) {
+            this.attemptActivation = attemptActivation;
             return this;
         }
 
@@ -87,6 +110,7 @@ public final class FindByIdRequest extends WatsonxParameters {
         final int prime = 31;
         int result = super.hashCode();
         result = prime * result + ((deploymentId == null) ? 0 : deploymentId.hashCode());
+        result = prime * result + ((attemptActivation == null) ? 0 : attemptActivation.hashCode());
         return result;
     }
 
@@ -102,12 +126,17 @@ public final class FindByIdRequest extends WatsonxParameters {
                 return false;
         } else if (!deploymentId.equals(other.deploymentId))
             return false;
+        if (attemptActivation == null) {
+            if (other.attemptActivation != null)
+                return false;
+        } else if (!attemptActivation.equals(other.attemptActivation))
+            return false;
         return true;
     }
 
     @Override
     public String toString() {
         return "FindByIdRequest [projectId=" + projectId + ", spaceId=" + spaceId + ", transactionId=" + transactionId + ", deploymentId="
-            + deploymentId + "]";
+            + deploymentId + ", attemptActivation=" + attemptActivation + "]";
     }
 }

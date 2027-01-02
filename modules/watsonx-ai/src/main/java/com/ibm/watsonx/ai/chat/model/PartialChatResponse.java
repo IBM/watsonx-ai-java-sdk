@@ -55,6 +55,19 @@ public record PartialChatResponse(String id, String object, String modelId, Stri
      * @param index the index of the choice
      * @param delta the incremental message content for this choice
      * @param finishReason the reason the model stopped generating, if present
+     * @param logprobs token log probabilities returned in this chunk
      */
-    public record ResultChoice(Integer index, ResultMessage delta, String finishReason) {}
+    public record ResultChoice(Integer index, ResultMessage delta, String finishReason, ChatLogprobs logprobs) {
+
+        /**
+         * Creates a partial choice with no token log probabilities.
+         *
+         * @param index the position of this choice
+         * @param delta the incremental message content
+         * @param finishReason the reason the model stopped generating, if present
+         */
+        public ResultChoice(Integer index, ResultMessage delta, String finishReason) {
+            this(index, delta, finishReason, null);
+        }
+    }
 }

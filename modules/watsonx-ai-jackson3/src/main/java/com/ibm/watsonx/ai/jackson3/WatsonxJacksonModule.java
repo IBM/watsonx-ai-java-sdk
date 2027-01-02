@@ -56,6 +56,7 @@ import com.ibm.watsonx.ai.chat.model.schema.NumberSchema;
 import com.ibm.watsonx.ai.chat.model.schema.ObjectSchema;
 import com.ibm.watsonx.ai.chat.model.schema.RequiredSchema;
 import com.ibm.watsonx.ai.chat.model.schema.StringSchema;
+import com.ibm.watsonx.ai.deployment.FindByIdRequest;
 import com.ibm.watsonx.ai.detection.BaseDetectionRequest;
 import com.ibm.watsonx.ai.detection.DetectionContextRequest;
 import com.ibm.watsonx.ai.detection.DetectionContextResponse;
@@ -211,6 +212,10 @@ public class WatsonxJacksonModule extends SimpleModule {
         setMixInAnnotation(GroundingHints.Builder.class, GroundingHintsBuilderMixin.class);
         setMixInAnnotation(GroundingHints.FieldData.class, GroundingHintFieldDataMixin.class);
 
+        // --- Deployment Mixin --- //
+        setMixInAnnotation(FindByIdRequest.class, FindByIdRequestMixin.class);
+        setMixInAnnotation(FindByIdRequest.Builder.class, FindByIdRequestBuilderMixin.class);
+
         // --- Time Series Mixin --- //
         setMixInAnnotation(InputSchema.class, InputSchemaMixin.class);
         setMixInAnnotation(InputSchema.Builder.class, InputSchemaBuilderMixin.class);
@@ -332,6 +337,28 @@ public class WatsonxJacksonModule extends SimpleModule {
     @JsonPOJOBuilder(withPrefix = "")
     public abstract static class TextGenerationParametersBuilderMixin {}
 
+    @JsonDeserialize(builder = FindByIdRequest.Builder.class)
+    public abstract static class FindByIdRequestMixin {
+
+        @JsonProperty("deployment_id")
+        abstract String deploymentId();
+
+        @JsonProperty("project_id")
+        abstract String projectId();
+
+        @JsonProperty("space_id")
+        abstract String spaceId();
+
+        @JsonProperty("transaction_id")
+        abstract String transactionId();
+
+        @JsonProperty("attempt_activation")
+        abstract Boolean attemptActivation();
+    }
+
+    @JsonPOJOBuilder(withPrefix = "")
+    public abstract static class FindByIdRequestBuilderMixin {}
+
     @JsonDeserialize(builder = TimeSeriesParameters.Builder.class)
     public abstract static class TimeSeriesParametersMixin {
 
@@ -362,6 +389,18 @@ public class WatsonxJacksonModule extends SimpleModule {
 
         @JsonProperty("target_columns")
         abstract List<String> targetColumns();
+
+        @JsonProperty("observable_columns")
+        abstract List<String> observableColumns();
+
+        @JsonProperty("control_columns")
+        abstract List<String> controlColumns();
+
+        @JsonProperty("conditional_columns")
+        abstract List<String> conditionalColumns();
+
+        @JsonProperty("static_categorical_columns")
+        abstract List<String> staticCategoricalColumns();
     }
 
     @JsonPOJOBuilder(withPrefix = "")
@@ -378,6 +417,30 @@ public class WatsonxJacksonModule extends SimpleModule {
 
         @JsonIgnore
         abstract InputSchema.Builder targetColumns(String... targetColumns);
+
+        @JsonProperty("observable_columns")
+        abstract InputSchema.Builder observableColumns(List<String> observableColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder observableColumns(String... observableColumns);
+
+        @JsonProperty("control_columns")
+        abstract InputSchema.Builder controlColumns(List<String> controlColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder controlColumns(String... controlColumns);
+
+        @JsonProperty("conditional_columns")
+        abstract InputSchema.Builder conditionalColumns(List<String> conditionalColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder conditionalColumns(String... conditionalColumns);
+
+        @JsonProperty("static_categorical_columns")
+        abstract InputSchema.Builder staticCategoricalColumns(List<String> staticCategoricalColumns);
+
+        @JsonIgnore
+        abstract InputSchema.Builder staticCategoricalColumns(String... staticCategoricalColumns);
     }
 
     public abstract static class BaseDetectionRequestMixin {

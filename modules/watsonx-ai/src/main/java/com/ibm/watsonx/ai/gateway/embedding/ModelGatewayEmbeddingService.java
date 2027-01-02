@@ -5,10 +5,14 @@
 package com.ibm.watsonx.ai.gateway.embedding;
 
 import static java.util.Objects.requireNonNull;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import com.ibm.watsonx.ai.WatsonxService;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.exception.JsonException;
+import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingResponse.Embedding;
+import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingResponse.Usage;
 
 /**
  * Service for interacting with IBM watsonx.ai Model Gateway embeddings APIs.
@@ -31,6 +35,7 @@ import com.ibm.watsonx.ai.core.auth.Authenticator;
  */
 public class ModelGatewayEmbeddingService extends WatsonxService {
 
+    private static final int MAX_BATCH_SIZE = 1000;
     private final ModelGatewayEmbeddingRestClient client;
     private final String modelId;
 
@@ -103,7 +108,44 @@ public class ModelGatewayEmbeddingService extends WatsonxService {
         if (request.input().isEmpty())
             throw new IllegalArgumentException("At least one input must be provided");
 
-        return client.embed(ModelGatewayEmbeddingPayload.of(modelId, request));
+        var payload = ModelGatewayEmbeddingPayload.of(modelId, request);
+        if (payload.input().size() <= MAX_BATCH_SIZE)
+            return client.embed(payload);
+
+        var results = new ArrayList<Embedding>();
+        ModelGatewayEmbeddingResponse first = null;
+        int promptTokens = 0;
+        int totalTokens = 0;
+        boolean completeUsage = true;
+
+        for (int start = 0; start < payload.input().size();) {
+            int end = start + Math.min(MAX_BATCH_SIZE, payload.input().size() - start);
+            var batch = new ModelGatewayEmbeddingPayload(payload.model(), payload.input().subList(start, end), payload.dimensions(),
+                payload.encodingFormat(), payload.user());
+            var response = client.embed(batch);
+            if (first == null)
+                first = response;
+            if (response.data() == null || response.data().size() != batch.input().size())
+                throw new JsonException("Model Gateway returned an incomplete embedding batch starting at input " + start);
+
+            var indexed = new Embedding[batch.input().size()];
+            for (var item : response.data()) {
+                int index = item.index();
+                if (index < 0 || index >= indexed.length || indexed[index] != null)
+                    throw new JsonException(
+                        "Model Gateway returned an invalid embedding index " + index + " for the batch starting at input " + start);
+                indexed[index] = new Embedding(item.object(), start + index, item.embedding(), item.base64());
+            }
+            results.addAll(List.of(indexed));
+
+            if (response.usage() != null) {
+                promptTokens += response.usage().promptTokens();
+                totalTokens += response.usage().totalTokens();
+            } else
+                completeUsage = false;
+            start = end;
+        }
+        return new ModelGatewayEmbeddingResponse(first.object(), first.model(), results, completeUsage ? new Usage(promptTokens, totalTokens) : null);
     }
 
     /**

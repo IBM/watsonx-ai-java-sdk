@@ -7,8 +7,11 @@ package com.ibm.watsonx.ai;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,18 +24,25 @@ import java.net.http.HttpResponse.BodyHandler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.core.Json;
+import com.ibm.watsonx.ai.core.exception.JsonException;
 import com.ibm.watsonx.ai.core.exception.model.WatsonxError;
 import com.ibm.watsonx.ai.core.exception.model.WatsonxError.Error;
 import com.ibm.watsonx.ai.embedding.EmbeddingParameters;
+import com.ibm.watsonx.ai.embedding.EmbeddingResponse;
+import com.ibm.watsonx.ai.embedding.EmbeddingResponse.Result;
 import com.ibm.watsonx.ai.embedding.EmbeddingService;
 import com.ibm.watsonx.ai.utils.HttpUtils;
 
@@ -297,42 +307,6 @@ public class EmbeddingServiceTest extends AbstractWatsonxTest {
     @Test
     void should_handle_parallel_requests_for_large_input_batches() throws Exception {
 
-        final String RESPONSE_BATCH_1 = """
-            {
-              "model_id": "%s",
-              "results": [
-                {
-                  "embedding": [-0.001, -0.002, -0.003]
-                }
-              ],
-              "created_at": "2024-02-21T17:32:28Z",
-              "input_token_count": 1000
-            }""".formatted(MODEL_ID);
-
-        final String RESPONSE_BATCH_2 = """
-            {
-              "model_id": "%s",
-              "results": [
-                {
-                  "embedding": [-0.004, -0.005, -0.006]
-                }
-              ],
-              "created_at": "2024-02-21T17:32:29Z",
-              "input_token_count": 1000
-            }""".formatted(MODEL_ID);
-
-        final String RESPONSE_BATCH_3 = """
-            {
-              "model_id": "%s",
-              "results": [
-                {
-                  "embedding": [-0.007, -0.008, -0.009]
-                }
-              ],
-              "created_at": "2024-02-21T17:32:30Z",
-              "input_token_count": 500
-            }""".formatted(MODEL_ID);
-
         when(mockAuthenticator.token()).thenReturn("token");
 
         String BASE_URL = "http://localhost:%s".formatted(wireMock.getPort());
@@ -343,27 +317,28 @@ public class EmbeddingServiceTest extends AbstractWatsonxTest {
             .willReturn(aResponse()
                 .withStatus(200)
                 .withHeader("Content-Type", "application/json")
-                .withBody(RESPONSE_BATCH_1)));
+                .withBody(embeddingBatch(0, 1000, "2024-02-21T17:32:28Z"))));
 
         wireMock.stubFor(post(path)
             .withRequestBody(containing("\"Input text 1000\""))
             .willReturn(aResponse()
                 .withStatus(200)
                 .withHeader("Content-Type", "application/json")
-                .withBody(RESPONSE_BATCH_2)));
+                .withBody(embeddingBatch(1000, 2000, "2024-02-21T17:32:29Z"))));
 
         wireMock.stubFor(post(path)
             .withRequestBody(containing("\"Input text 2000\""))
             .willReturn(aResponse()
                 .withStatus(200)
                 .withHeader("Content-Type", "application/json")
-                .withBody(RESPONSE_BATCH_3)));
+                .withBody(embeddingBatch(2000, 2500, "2024-02-21T17:32:30Z"))));
 
         var embeddingService = EmbeddingService.builder()
             .authenticator(mockAuthenticator)
             .modelId(MODEL_ID)
             .projectId(PROJECT_ID)
             .baseUrl(BASE_URL)
+            .concurrencyLimit(2)
             .build();
 
         List<String> inputs = new ArrayList<>();
@@ -373,24 +348,174 @@ public class EmbeddingServiceTest extends AbstractWatsonxTest {
         var response = embeddingService.embed(inputs);
 
         assertEquals(MODEL_ID, response.modelId());
-        assertEquals(3, response.results().size());
+        assertEquals(2500, response.results().size());
         assertEquals(2500, response.inputTokenCount());
-        assertNotNull(response.createdAt());
+        assertEquals("2024-02-21T17:32:28Z", response.createdAt());
+        assertEquals(IntStream.range(0, 2500).mapToObj(i -> List.of((float) i)).toList(),
+            response.results().stream().map(Result::embedding).toList());
+    }
 
-        assertEquals(3, response.results().get(0).embedding().size());
-        assertEquals(-0.001f, response.results().get(0).embedding().get(0));
-        assertEquals(-0.002f, response.results().get(0).embedding().get(1));
-        assertEquals(-0.003f, response.results().get(0).embedding().get(2));
+    private String embeddingBatch(int start, int end, String createdAt) {
+        var results = IntStream.range(start, end).mapToObj(i -> new Result(List.of((float) i), null)).toList();
+        return Json.toJson(new EmbeddingResponse(MODEL_ID, createdAt, results, end - start));
+    }
 
-        assertEquals(3, response.results().get(1).embedding().size());
-        assertEquals(-0.004f, response.results().get(1).embedding().get(0));
-        assertEquals(-0.005f, response.results().get(1).embedding().get(1));
-        assertEquals(-0.006f, response.results().get(1).embedding().get(2));
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{}|0",
+            "{\"results\":[]}|0",
+            "{\"results\":[{\"embedding\":[2.0]}]}|1",
+            "{\"results\":[{\"embedding\":[2.0]},{\"embedding\":[3.0]},{\"embedding\":[4.0]}]}|3"
+    })
+    void should_reject_a_batch_with_the_wrong_number_of_embeddings(String payload, int received) {
+        when(mockAuthenticator.token()).thenReturn("token");
+        var path = urlPathEqualTo("/ml/v1/text/embeddings");
+        wireMock.stubFor(post(path).withRequestBody(containing("\"a\""))
+            .willReturn(aResponse().withStatus(200).withBody(embeddingBatch(0, 2, "first"))));
+        wireMock.stubFor(post(path).withRequestBody(containing("\"c\""))
+            .willReturn(aResponse().withStatus(200).withBody(payload)));
 
-        assertEquals(3, response.results().get(2).embedding().size());
-        assertEquals(-0.007f, response.results().get(2).embedding().get(0));
-        assertEquals(-0.008f, response.results().get(2).embedding().get(1));
-        assertEquals(-0.009f, response.results().get(2).embedding().get(2));
+        var service = EmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .projectId(PROJECT_ID)
+            .baseUrl(wireMock.getRuntimeInfo().getHttpBaseUrl())
+            .batchSize(2)
+            .concurrencyLimit(1)
+            .build();
+
+        var error = assertThrows(JsonException.class, () -> service.embed("a", "b", "c", "d", "e"));
+        assertEquals("Expected 2 embeddings for the batch at input index 2, but received " + received, error.getMessage());
+        wireMock.verify(2, postRequestedFor(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1, 0, 1001, Integer.MAX_VALUE })
+    void should_reject_batch_size_outside_the_allowed_range(int batchSize) {
+        var ex = assertThrows(IllegalArgumentException.class, () -> EmbeddingService.builder().batchSize(batchSize));
+        assertEquals("batchSize must be between 1 and 1000", ex.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1, 0, 11, Integer.MAX_VALUE })
+    void should_reject_concurrency_limit_outside_the_allowed_range(int concurrencyLimit) {
+        var ex = assertThrows(IllegalArgumentException.class, () -> EmbeddingService.builder().concurrencyLimit(concurrencyLimit));
+        assertEquals("concurrencyLimit must be between 1 and 10", ex.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 500, 1000 })
+    void should_accept_batch_size_within_the_allowed_range(int batchSize) {
+        assertDoesNotThrow(() -> EmbeddingService.builder().batchSize(batchSize));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 5, 10 })
+    void should_accept_concurrency_limit_within_the_allowed_range(int concurrencyLimit) {
+        assertDoesNotThrow(() -> EmbeddingService.builder().concurrencyLimit(concurrencyLimit));
+    }
+
+    @Test
+    void should_split_inputs_using_the_configured_batch_size() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+
+        String BASE_URL = "http://localhost:%s".formatted(wireMock.getPort());
+        String path = "/ml/v1/text/embeddings";
+
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .withRequestBody(containing("\"a\""))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [1.0]}, {"embedding": [2.0]}], "created_at": "first", "input_token_count": 4}
+                """.formatted(MODEL_ID))));
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .withRequestBody(containing("\"c\""))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [3.0]}, {"embedding": [4.0]}], "created_at": "second", "input_token_count": 6}
+                """.formatted(MODEL_ID))));
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .withRequestBody(containing("\"e\""))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [5.0]}], "created_at": "third", "input_token_count": 2}
+                """.formatted(MODEL_ID))));
+
+        var embeddingService = EmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .projectId(PROJECT_ID)
+            .baseUrl(BASE_URL)
+            .batchSize(2)
+            .build();
+
+        var response = embeddingService.embed(List.of("a", "b", "c", "d", "e"));
+
+        wireMock.verify(3, postRequestedFor(urlPathEqualTo(path)));
+        assertEquals(5, response.results().size());
+        assertEquals(List.of(1.0f, 2.0f, 3.0f, 4.0f, 5.0f), response.results().stream().map(r -> r.embedding().get(0)).toList());
+        assertEquals(12, response.inputTokenCount());
+        assertEquals("first", response.createdAt());
+        assertEquals(MODEL_ID, response.modelId());
+    }
+
+    @Test
+    void should_not_report_input_token_count_when_a_batch_omits_it() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+
+        String BASE_URL = "http://localhost:%s".formatted(wireMock.getPort());
+        String path = "/ml/v1/text/embeddings";
+
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .withRequestBody(containing("\"a\""))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [1.0]}], "created_at": "first", "input_token_count": 4}
+                """.formatted(MODEL_ID))));
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .withRequestBody(containing("\"b\""))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [2.0]}], "created_at": "second"}
+                """.formatted(MODEL_ID))));
+
+        var embeddingService = EmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .projectId(PROJECT_ID)
+            .baseUrl(BASE_URL)
+            .batchSize(1)
+            .build();
+
+        var response = embeddingService.embed(List.of("a", "b"));
+
+        assertEquals(2, response.results().size());
+        assertNull(response.inputTokenCount());
+    }
+
+    @Test
+    void should_send_batches_one_at_a_time_when_the_concurrency_limit_is_one() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+
+        String BASE_URL = "http://localhost:%s".formatted(wireMock.getPort());
+        String path = "/ml/v1/text/embeddings";
+        int delayMillis = 200;
+
+        wireMock.stubFor(post(urlPathEqualTo(path))
+            .willReturn(aResponse().withStatus(200).withFixedDelay(delayMillis).withHeader("Content-Type", "application/json").withBody("""
+                {"model_id": "%s", "results": [{"embedding": [1.0]}], "created_at": "now", "input_token_count": 1}
+                """.formatted(MODEL_ID))));
+
+        var embeddingService = EmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .projectId(PROJECT_ID)
+            .baseUrl(BASE_URL)
+            .batchSize(1)
+            .concurrencyLimit(1)
+            .build();
+
+        long start = System.nanoTime();
+        var response = embeddingService.embed(List.of("a", "b", "c"));
+        long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
+
+        assertEquals(3, response.results().size());
+        assertTrue(elapsedMillis >= 3L * delayMillis, () -> "Expected sequential batches, but the call took " + elapsedMillis + "ms");
     }
 
     @Test

@@ -4,8 +4,10 @@
  */
 package com.ibm.watsonx.ai.textgeneration;
 
+import static com.ibm.watsonx.ai.core.internal.ImmutableCollections.copyMap;
 import static java.util.Objects.isNull;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Represents the response returned from a text generation request.
@@ -14,15 +16,29 @@ import java.util.List;
  * @param createdAt the timestamp of when the response was generated, in ISO 8601 format (e.g., "2020-05-02T16:27:51Z")
  * @param modelVersion the version of the model (e.g., "1.0.0")
  * @param results a list of generation results (at least one)
+ * @param system system metadata returned by the service, if available
  */
 public record TextGenerationResponse(
     String modelId,
     String createdAt,
     String modelVersion,
-    List<Result> results) {
+    List<Result> results,
+    SystemDetails system) {
 
     public TextGenerationResponse {
         results = isNull(results) ? null : List.copyOf(results);
+    }
+
+    /**
+     * Creates a response with no system metadata.
+     *
+     * @param modelId the model identifier
+     * @param createdAt the timestamp of the response
+     * @param modelVersion the version of the model
+     * @param results the generation results
+     */
+    public TextGenerationResponse(String modelId, String createdAt, String modelVersion, List<Result> results) {
+        this(modelId, createdAt, modelVersion, results, null);
     }
 
     /**
@@ -70,7 +86,11 @@ public record TextGenerationResponse(
      * @param rank the token's rank among other candidate tokens
      * @param topTokens the top candidate tokens at this position
      */
-    public record TokenInfo(String text, Double logprob, Integer rank, List<TopTokenInfo> topTokens) {}
+    public record TokenInfo(String text, Double logprob, Integer rank, List<TopTokenInfo> topTokens) {
+        public TokenInfo {
+            topTokens = isNull(topTokens) ? null : List.copyOf(topTokens);
+        }
+    }
 
     /**
      * Represents the top tokens.
@@ -79,6 +99,31 @@ public record TextGenerationResponse(
      * @param logprob the natural log of probability for the token.
      */
     public record TopTokenInfo(String text, Double logprob) {}
+
+    /**
+     * System information associated with a text generation response.
+     *
+     * @param warnings the warnings returned by the text generation service
+     */
+    public record SystemDetails(List<SystemWarning> warnings) {
+        public SystemDetails {
+            warnings = isNull(warnings) ? null : List.copyOf(warnings);
+        }
+    }
+
+    /**
+     * A warning returned by the text generation service.
+     *
+     * @param id the warning identifier
+     * @param message the warning message
+     * @param moreInfo a link to additional information
+     * @param additionalProperties structured details associated with the warning
+     */
+    public record SystemWarning(String id, String message, String moreInfo, Map<String, Object> additionalProperties) {
+        public SystemWarning {
+            additionalProperties = copyMap(additionalProperties);
+        }
+    }
 
     /**
      * Matches reported by the moderation detectors.

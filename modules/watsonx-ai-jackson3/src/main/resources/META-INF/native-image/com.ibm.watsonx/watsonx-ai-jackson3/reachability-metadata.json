@@ -703,7 +703,8 @@
           "parameterTypes": [
             "java.lang.Integer",
             "com.ibm.watsonx.ai.chat.model.ResultMessage",
-            "java.lang.String"
+            "java.lang.String",
+            "com.ibm.watsonx.ai.chat.model.ChatLogprobs"
           ]
         },
         {
@@ -712,6 +713,10 @@
         },
         {
           "name": "index",
+          "parameterTypes": []
+        },
+        {
+          "name": "logprobs",
           "parameterTypes": []
         },
         {
@@ -988,6 +993,84 @@
       "type": "com.ibm.watsonx.ai.chat.model.BaseChatParameters$JsonSchemaObject"
     },
     {
+      "type": "com.ibm.watsonx.ai.chat.model.ChatLogprobs",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.List",
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "content",
+          "parameterTypes": []
+        },
+        {
+          "name": "refusal",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.ChatLogprobs$Alternative",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.Double",
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "bytes",
+          "parameterTypes": []
+        },
+        {
+          "name": "logprob",
+          "parameterTypes": []
+        },
+        {
+          "name": "token",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.ChatLogprobs$Alternative[]"
+    },
+    {
+      "type": "com.ibm.watsonx.ai.chat.model.ChatLogprobs$Token",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.Double",
+            "java.util.List",
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "bytes",
+          "parameterTypes": []
+        },
+        {
+          "name": "logprob",
+          "parameterTypes": []
+        },
+        {
+          "name": "token",
+          "parameterTypes": []
+        },
+        {
+          "name": "topLogprobs",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.ibm.watsonx.ai.chat.model.ChatMessage"
     },
     {
@@ -1209,6 +1292,62 @@
             "java.lang.String",
             "java.lang.Boolean"
           ]
+        },
+        {
+          "name": "cached",
+          "parameterTypes": []
+        },
+        {
+          "name": "choices",
+          "parameterTypes": []
+        },
+        {
+          "name": "created",
+          "parameterTypes": []
+        },
+        {
+          "name": "createdAt",
+          "parameterTypes": []
+        },
+        {
+          "name": "detections",
+          "parameterTypes": []
+        },
+        {
+          "name": "id",
+          "parameterTypes": []
+        },
+        {
+          "name": "model",
+          "parameterTypes": []
+        },
+        {
+          "name": "modelId",
+          "parameterTypes": []
+        },
+        {
+          "name": "modelVersion",
+          "parameterTypes": []
+        },
+        {
+          "name": "moderations",
+          "parameterTypes": []
+        },
+        {
+          "name": "object",
+          "parameterTypes": []
+        },
+        {
+          "name": "serviceTier",
+          "parameterTypes": []
+        },
+        {
+          "name": "systemFingerprint",
+          "parameterTypes": []
+        },
+        {
+          "name": "usage",
+          "parameterTypes": []
         }
       ]
     },
@@ -1220,8 +1359,25 @@
           "parameterTypes": [
             "java.lang.Integer",
             "com.ibm.watsonx.ai.chat.model.ResultMessage",
-            "java.lang.String"
+            "java.lang.String",
+            "com.ibm.watsonx.ai.chat.model.ChatLogprobs"
           ]
+        },
+        {
+          "name": "delta",
+          "parameterTypes": []
+        },
+        {
+          "name": "finishReason",
+          "parameterTypes": []
+        },
+        {
+          "name": "index",
+          "parameterTypes": []
+        },
+        {
+          "name": "logprobs",
+          "parameterTypes": []
         }
       ]
     },
@@ -2325,6 +2481,7 @@
             "java.lang.String",
             "com.ibm.watsonx.ai.deployment.DeploymentResource$Message",
             "com.ibm.watsonx.ai.deployment.DeploymentResource$ApiErrorResponse",
+            "java.util.List",
             "java.util.List"
           ]
         },
@@ -2338,6 +2495,10 @@
         },
         {
           "name": "message",
+          "parameterTypes": []
+        },
+        {
+          "name": "servingUrls",
           "parameterTypes": []
         },
         {
@@ -2583,6 +2744,44 @@
         {
           "name": "id",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.deployment.FindByIdRequest",
+      "methods": [
+        {
+          "name": "attemptActivation",
+          "parameterTypes": []
+        },
+        {
+          "name": "deploymentId",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.deployment.FindByIdRequest$Builder",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "attemptActivation",
+          "parameterTypes": [
+            "java.lang.Boolean"
+          ]
+        },
+        {
+          "name": "build",
+          "parameterTypes": []
+        },
+        {
+          "name": "deploymentId",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
         }
       ]
     },
@@ -4196,6 +4395,12 @@
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$ExtractionTagsThinkMixin"
     },
     {
+      "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$FindByIdRequestBuilderMixin"
+    },
+    {
+      "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$FindByIdRequestMixin"
+    },
+    {
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$GroundingHintFieldDataMixin"
     },
     {
@@ -4899,7 +5104,8 @@
             "java.lang.String",
             "java.lang.String",
             "java.lang.String",
-            "java.util.List"
+            "java.util.List",
+            "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$SystemDetails"
           ]
         },
         {
@@ -4916,6 +5122,10 @@
         },
         {
           "name": "results",
+          "parameterTypes": []
+        },
+        {
+          "name": "system",
           "parameterTypes": []
         }
       ]
@@ -5049,6 +5259,51 @@
         },
         {
           "name": "stopReason",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$SystemDetails",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "warnings",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.textgeneration.TextGenerationResponse$SystemWarning",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "java.util.Map"
+          ]
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        },
+        {
+          "name": "id",
+          "parameterTypes": []
+        },
+        {
+          "name": "message",
+          "parameterTypes": []
+        },
+        {
+          "name": "moreInfo",
           "parameterTypes": []
         }
       ]
@@ -6624,11 +6879,27 @@
       "type": "com.ibm.watsonx.ai.timeseries.InputSchema",
       "methods": [
         {
+          "name": "conditionalColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "controlColumns",
+          "parameterTypes": []
+        },
+        {
           "name": "freq",
           "parameterTypes": []
         },
         {
           "name": "idColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "observableColumns",
+          "parameterTypes": []
+        },
+        {
+          "name": "staticCategoricalColumns",
           "parameterTypes": []
         },
         {
@@ -6653,6 +6924,18 @@
           "parameterTypes": []
         },
         {
+          "name": "conditionalColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "controlColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
           "name": "freq",
           "parameterTypes": [
             "java.lang.String"
@@ -6660,6 +6943,18 @@
         },
         {
           "name": "idColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "observableColumns",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "staticCategoricalColumns",
           "parameterTypes": [
             "java.util.List"
           ]

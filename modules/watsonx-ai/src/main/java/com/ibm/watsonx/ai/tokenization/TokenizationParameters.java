@@ -4,7 +4,7 @@
  */
 package com.ibm.watsonx.ai.tokenization;
 
-import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNullElse;
 import com.ibm.watsonx.ai.WatsonxParameters.WatsonxCryptoParameters;
 import com.ibm.watsonx.ai.tokenization.TokenizationRequest.Parameters;
 
@@ -40,12 +40,7 @@ public final class TokenizationParameters extends WatsonxCryptoParameters {
     }
 
     Parameters toTokenizationRequestParameters() {
-        Parameters parameters = null;
-
-        if (nonNull(returnTokens))
-            parameters = new Parameters(returnTokens);
-
-        return parameters;
+        return new Parameters(requireNonNullElse(returnTokens, false));
     }
 
     /**

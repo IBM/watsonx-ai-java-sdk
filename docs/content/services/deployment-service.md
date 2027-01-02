@@ -62,6 +62,7 @@ All routing is done through the `deploymentId` in each request, so no `projectId
 | `apiKey` | String | Conditional | API key for IBM Cloud authentication |
 | `authenticator` | Authenticator | Conditional | Custom authentication (alternative to `apiKey`) |
 | `baseUrl` | String/CloudRegion | Yes | watsonx.ai ML endpoint |
+| `platformUrl` | String | No | Platform API base URL for loading prompt templates when it uses a different host from the ML endpoint |
 | `timeout` | Duration | No | Default request timeout (default: 60 seconds) |
 | `logRequests` | Boolean | No | Enable request logging (default: false) |
 | `logResponses` | Boolean | No | Enable response logging (default: false) |
@@ -200,13 +201,25 @@ var request = FindByIdRequest.builder()
 DeploymentResource resource = deploymentService.findById(request);
 ```
 
+### Validating prompt variables
+
+```java
+var variables = Map.of("city", "Rome", "language", "Italian");
+deploymentService.validatePromptVariables(request, variables);
+```
+
+The method loads the deployment metadata and its prompt template in the same project or space. It reports missing and unexpected variable names in `IllegalArgumentException`. Pass the same variables in your inference request. Inference methods send requests directly, so this validation runs only when called explicitly.
+
+For a private endpoint or custom ML URL with a separate platform host, configure the platform API base URL using `DeploymentService.builder().platformUrl(...)`. The SDK resolves the platform URL automatically for the public IBM Cloud regions in `CloudRegion`.
+
 ### FindByIdRequest Parameters
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `deploymentId` | String | Yes | The unique deployment identifier |
 | `projectId` | String | Conditional | Project ID where the deployment resides |
-| `spaceId` | String | Conditional | Space ID (alternative to `projectId`) |
+| `spaceId` | String | Conditional | Space ID. Takes precedence if both scope IDs are provided |
+| `attemptActivation` | Boolean | No | Ask the server to try activating a suspended deployment. Omit to use the server default |
 | `transactionId` | String | No | Request tracking ID |
 
 > Either `projectId` or `spaceId` must be provided.
@@ -226,7 +239,8 @@ DeploymentResource resource = deploymentService.findById(request);
 | `entity().deployedAssetType()` | String | Type of deployed asset (`prompt_tune`, `foundation_model`, `custom_foundation_model`) |
 | `entity().baseModelId()` | String | The underlying foundation model |
 | `entity().status().state()` | String | Deployment state (e.g., `ready`, `failed`) |
-| `entity().status().inference()` | List\<Inference\> | List of inference endpoints |
+| `entity().status().inference()` | List\<Inference\> | List of structured inference endpoints |
+| `entity().status().inferenceUrls()` | List\<String\> | URLs from the structured endpoints or legacy `serving_urls` when those endpoints are unavailable |
 | `entity().status().message()` | Message | Status message with `level()` and `text()` |
 | `entity().status().failure()` | ApiErrorResponse | Error details if state is `failed` |
 | `entity().asset()` | ModelRel | Model asset reference with `id()` and `rev()` |

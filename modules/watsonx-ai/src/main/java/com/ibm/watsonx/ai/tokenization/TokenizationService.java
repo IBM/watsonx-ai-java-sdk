@@ -114,7 +114,7 @@ public class TokenizationService extends ModelService {
         String spaceId = projectSpace.spaceId();
         String modelId = this.modelId;
         Crypto crypto = null;
-        Parameters requestParameters = null;
+        Parameters requestParameters = new Parameters(false);
 
         if (nonNull(parameters)) {
             modelId = requireNonNullElse(parameters.modelId(), this.modelId);

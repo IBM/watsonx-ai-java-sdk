@@ -221,6 +221,10 @@ If `freq` is not specified, the service attempts to infer it from the timestamp 
 | `timestampColumn` | String | Yes | Name of the column containing timestamps. ISO 8601 format recommended (e.g., `2024-10-18T01:09:21.454746+00:00`) |
 | `idColumns` | String... | No | Columns that form a compound key identifying each unique time series (max 10, each 0 to 100 chars) |
 | `targetColumns` | String... | No | Columns containing the values to forecast (max 500, each 0 to 100 chars). If not set, all non-timestamp, non-ID columns are used |
+| `observableColumns` | List\<String\> or String... | No | Columns containing observable features |
+| `controlColumns` | List\<String\> or String... | No | Columns containing control features known over the forecast horizon |
+| `conditionalColumns` | List\<String\> or String... | No | Columns containing features supplied as model inputs |
+| `staticCategoricalColumns` | List\<String\> or String... | No | Columns containing categorical features constant within each series |
 | `freq` | String | No | Frequency string (e.g., `"D"`, `"h"`, `"min"`, `"W"`, `"M"`). Inferred from data if not provided |
 
 ## Forecast Parameters

@@ -58,7 +58,13 @@ public class TextGenerationRoundTripTest {
                     "moderations": {
                         "hap": {"score": 0.125, "input": false, "position": {"start": 0, "end": 5}, "entity": "example", "word": "Hello"}
                     }
-                }]
+                }],
+                "system": {"warnings": [{
+                    "id": "limit_changed",
+                    "message": "The token limit was adjusted.",
+                    "more_info": "https://example.com/limits",
+                    "additional_properties": {"new_value": 64}
+                }]}
             }
             """;
         var response = Json.fromJson(expected, TextGenerationResponse.class);
@@ -69,6 +75,7 @@ public class TextGenerationRoundTripTest {
         assertEquals(List.of(moderations.hap()), moderations.hapMatches());
         assertNull(moderations.piiMatches());
         assertNull(moderations.graniteGuardianMatches());
+        assertEquals("limit_changed", response.system().warnings().get(0).id());
 
         var json = Json.toJson(response);
         JSONAssert.assertEquals(expected, json, true);

@@ -78,7 +78,8 @@ public class TokenizationServiceTest extends AbstractWatsonxTest {
             {
               "model_id": "google/flan-ul2",
               "input": "Write a tagline for an alumni association: Together we",
-              "project_id": "12ac4cf1-252f-424b-b52d-5cdd9814987f"
+              "project_id": "12ac4cf1-252f-424b-b52d-5cdd9814987f",
+              "parameters": {"return_tokens": false}
             }""";
 
         final String RESPONSE = """
@@ -115,7 +116,8 @@ public class TokenizationServiceTest extends AbstractWatsonxTest {
             {
               "model_id": "google/flan-ul2",
               "input": "Write a tagline for an alumni association: Together we",
-              "project_id": "12ac4cf1-252f-424b-b52d-5cdd9814987f"
+              "project_id": "12ac4cf1-252f-424b-b52d-5cdd9814987f",
+              "parameters": {"return_tokens": false}
             }""";
 
         final String RESPONSE = """
@@ -220,7 +222,8 @@ public class TokenizationServiceTest extends AbstractWatsonxTest {
               "model_id": "my-model-id",
               "input": "Write a tagline for an alumni association: Together we",
               "project_id": "project-id",
-              "space_id": "my-space-id"
+              "space_id": "my-space-id",
+              "parameters": {"return_tokens": false}
             }""";
 
         final String RESPONSE = """
@@ -282,6 +285,7 @@ public class TokenizationServiceTest extends AbstractWatsonxTest {
               "model_id": "google/flan-ul2",
               "input": "Write a tagline for an alumni association: Together we",
               "project_id": "12ac4cf1-252f-424b-b52d-5cdd9814987f",
+              "parameters": {"return_tokens": false},
               "crypto": {
                 "key_ref": "key-ref",
               }

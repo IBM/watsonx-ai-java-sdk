@@ -134,15 +134,26 @@ public class TimeSeriesRoundTripTest {
                 "timestamp_column": "date",
                 "id_columns": ["ID1", "ID2"],
                 "freq": "D",
-                "target_columns": ["sales"]
+                "target_columns": ["sales"],
+                "observable_columns": ["temperature", "rainfall"],
+                "control_columns": ["promotion"],
+                "conditional_columns": ["day_of_week"],
+                "static_categorical_columns": ["store_type"]
             }""";
 
+        var observables = new ArrayList<>(List.of("temperature", "rainfall"));
         var schema = InputSchema.builder()
             .timestampColumn("date")
             .idColumns("ID1", "ID2")
             .freq("D")
             .targetColumns("sales")
+            .observableColumns(observables)
+            .controlColumns("promotion")
+            .conditionalColumns("day_of_week")
+            .staticCategoricalColumns("store_type")
             .build();
+        observables.clear();
+        assertThrows(UnsupportedOperationException.class, () -> schema.observableColumns().clear());
 
         var json = Json.toJson(schema);
         JSONAssert.assertEquals(EXPECTED, json, true);

@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.deployment;
 
 import java.time.Duration;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import com.ibm.watsonx.ai.WatsonxRestClient;
@@ -25,8 +26,11 @@ import com.ibm.watsonx.ai.timeseries.ForecastResponse;
  */
 public abstract class DeploymentRestClient extends WatsonxRestClient {
 
+    protected final String platformUrl;
+
     protected DeploymentRestClient(Builder builder) {
         super(builder);
+        platformUrl = builder.platformUrl;
     }
 
     /**
@@ -36,6 +40,17 @@ public abstract class DeploymentRestClient extends WatsonxRestClient {
      * @return the {@link DeploymentResource} containing deployment metadata
      */
     public abstract DeploymentResource findById(FindByIdRequest parameters);
+
+    /**
+     * Retrieves the variable names declared by a prompt template in the deployment's project or space.
+     *
+     * @param parameters the request supplying the project or space scope
+     * @param promptId the ID of the referenced prompt template
+     * @return the declared variable names
+     */
+    public Set<String> promptVariableNames(FindByIdRequest parameters, String promptId) {
+        throw new UnsupportedOperationException("This DeploymentRestClient does not implement prompt variable retrieval");
+    }
 
     /**
      * Generates text synchronously using a specified deployment.
@@ -134,7 +149,20 @@ public abstract class DeploymentRestClient extends WatsonxRestClient {
     /**
      * Builder abstract class for constructing {@link DeploymentRestClient} instances with configurable parameters.
      */
-    public abstract static class Builder extends WatsonxRestClient.Builder<DeploymentRestClient, Builder> {}
+    public abstract static class Builder extends WatsonxRestClient.Builder<DeploymentRestClient, Builder> {
+        private String platformUrl;
+
+        /**
+         * Sets the platform API base URL for prompt-template requests.
+         *
+         * @param platformUrl the platform API URL without an API path, or {@code null} to use the default
+         * @return this builder
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = platformUrl;
+            return this;
+        }
+    }
 
     /**
      * Service Provider Interface for supplying custom {@link Builder} implementations.

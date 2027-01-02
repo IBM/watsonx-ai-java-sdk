@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.gateway.embedding;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.ibm.watsonx.ai.utils.HttpUtils.bodyPublisherToString;
@@ -24,8 +25,10 @@ import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse.BodyHandler;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
@@ -34,6 +37,8 @@ import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingParameters.EncodingFormat;
+import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingResponse.Embedding;
+import com.ibm.watsonx.ai.gateway.embedding.ModelGatewayEmbeddingResponse.Usage;
 
 @SuppressWarnings("unchecked")
 @DisabledInNativeImage
@@ -84,6 +89,25 @@ public class ModelGatewayEmbeddingServiceTest extends AbstractWatsonxTest {
             .modelId(MODEL_ID)
             .baseUrl("http://localhost")
             .build();
+    }
+
+    @Test
+    void should_split_large_gateway_embedding_requests_and_merge_usage_and_indexes() {
+        var path = "/ml/gateway/v1/embeddings?version=" + API_VERSION;
+        var firstBatch = new ModelGatewayEmbeddingResponse("list", MODEL_ID,
+            IntStream.range(0, 1000).mapToObj(index -> Embedding.of("embedding", index, VECTOR)).toList(), new Usage(1000, 1000));
+        wireMock.stubFor(post(path).withRequestBody(containing("\"first batch\""))
+            .willReturn(aResponse().withStatus(200).withBody(Json.toJson(firstBatch))));
+        wireMock.stubFor(post(path).withRequestBody(containing("\"last batch\""))
+            .willReturn(aResponse().withStatus(200).withBody(SIMPLE_RESPONSE)));
+        var inputs = new ArrayList<>(Collections.nCopies(1000, "first batch"));
+        inputs.add("last batch");
+
+        var response = buildWireMockService().embed(inputs);
+
+        assertEquals(IntStream.rangeClosed(0, 1000).boxed().toList(), response.data().stream().map(Embedding::index).toList());
+        assertEquals(1005, response.usage().promptTokens());
+        assertEquals(1005, response.usage().totalTokens());
     }
 
     @Test

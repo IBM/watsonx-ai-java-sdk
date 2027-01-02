@@ -6,6 +6,7 @@ package com.ibm.watsonx.ai.deployment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.core.Json;
@@ -120,4 +121,32 @@ public class DeploymentResourceRoundTripTest {
         JSONAssert.assertEquals(DEPLOYMENT_JSON, json, true);
         assertEquals(resource, Json.fromJson(json, DeploymentResource.class));
     }
+
+    @Test
+    void should_round_trip_activation_setting_and_scope() throws Exception {
+        var request = FindByIdRequest.builder().deploymentId("deployment").projectId("project").spaceId("space")
+            .transactionId("transaction").attemptActivation(false).build();
+        var json = Json.toJson(request);
+        JSONAssert.assertEquals("""
+            {"deployment_id": "deployment", "project_id": "project", "space_id": "space", "transaction_id": "transaction",
+                "attempt_activation": false}
+            """, json, true);
+        assertEquals(request, Json.fromJson(json, FindByIdRequest.class));
+    }
+
+    @Test
+    void should_round_trip_legacy_serving_urls() throws Exception {
+        var expected = """
+            {"state": "ready", "serving_urls": ["https://example.invalid/legacy-scoring"]}
+            """;
+        var urls = List.of("https://example.invalid/legacy-scoring");
+        var status = new DeploymentResource.DeploymentStatus("ready", null, null, null, urls);
+        var json = Json.toJson(status);
+        JSONAssert.assertEquals(expected, json, true);
+        var restored = Json.fromJson(json, DeploymentResource.DeploymentStatus.class);
+        assertEquals(status, restored);
+        assertEquals(urls, restored.inferenceUrls());
+        assertThrows(UnsupportedOperationException.class, () -> restored.inferenceUrls().clear());
+    }
+
 }
