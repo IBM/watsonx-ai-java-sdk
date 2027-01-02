@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.net.URI;
@@ -32,6 +33,7 @@ import org.mockito.quality.Strictness;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.chat.model.Tool;
 import com.ibm.watsonx.ai.chat.model.schema.JsonSchema;
+import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.tool.ToolParameters;
 import com.ibm.watsonx.ai.tool.ToolRequest;
 import com.ibm.watsonx.ai.tool.ToolService;
@@ -540,6 +542,73 @@ public class ToolServiceTest extends AbstractWatsonxTest {
             assertThrows(IllegalArgumentException.class,
                 () -> RAGQueryTool.builder().toolService(toolService).projectId("project-id").vectorIndexIds(List.of()).build());
         assertEquals(ex2.getMessage(), "At least one vector index id must be provided");
+    }
+
+    @Test
+    void should_use_local_rag_fallback_for_http_404_and_propagate_http_401() {
+        var toolService = mock(ToolService.class);
+        var unauthorized = new WatsonxException(401);
+        when(toolService.run(any())).thenThrow(new WatsonxException(404), unauthorized);
+
+        var rag = RAGQueryTool.builder().toolService(toolService).spaceId("space").vectorIndexIds("index")
+            .fallback(request -> request.config().get("vectorIndexId") + ": " + request.input())
+            .build();
+
+        assertEquals("index: question", rag.query("question"));
+        assertSame(unauthorized, assertThrows(WatsonxException.class, () -> rag.query("question")));
+    }
+
+    @Test
+    void should_use_local_rag_fallback_for_http_410() {
+        var toolService = mock(ToolService.class);
+        when(toolService.run(any())).thenThrow(new WatsonxException(410));
+
+        var rag = RAGQueryTool.builder().toolService(toolService).spaceId("space").vectorIndexIds("index")
+            .fallback(request -> request.config().get("vectorIndexId") + ": " + request.input())
+            .build();
+
+        assertEquals("index: question", rag.query("question"));
+    }
+
+    @Test
+    void should_not_use_local_rag_fallback_for_other_server_errors() {
+        var toolService = mock(ToolService.class);
+        var failure = new WatsonxException(500);
+        when(toolService.run(any())).thenThrow(failure);
+
+        var rag = RAGQueryTool.builder().toolService(toolService).spaceId("space").vectorIndexIds("index")
+            .fallback(request -> "fallback")
+            .build();
+
+        assertSame(failure, assertThrows(WatsonxException.class, () -> rag.query("question")));
+    }
+
+    @Test
+    void should_rethrow_endpoint_errors_when_no_rag_fallback_is_configured() {
+        var toolService = mock(ToolService.class);
+        var failure = new WatsonxException(404);
+        when(toolService.run(any())).thenThrow(failure);
+
+        var rag = RAGQueryTool.builder().toolService(toolService).spaceId("space").vectorIndexIds("index").build();
+
+        assertSame(failure, assertThrows(WatsonxException.class, () -> rag.query("question")));
+    }
+
+    @Test
+    void should_use_only_the_local_rag_fallback_when_no_tool_service_is_configured() {
+        var rag = RAGQueryTool.builder().spaceId("space").vectorIndexIds("index")
+            .fallback(request -> request.config().get("vectorIndexId") + ": " + request.input())
+            .build();
+
+        assertEquals("index: question", rag.query("question"));
+    }
+
+    @Test
+    void should_require_a_tool_service_or_a_rag_fallback() {
+        var builder = RAGQueryTool.builder().spaceId("space").vectorIndexIds("index");
+
+        var ex = assertThrows(NullPointerException.class, builder::build);
+        assertEquals("ToolService cannot be null", ex.getMessage());
     }
 
     @Test
