@@ -141,7 +141,7 @@ EmbeddingResponse response = embeddingService.embed(inputs);
 
 ### Customizing Generation Parameters
 
-You can pass any number of inputs. When the list exceeds 1,000 items the SDK automatically splits it into batches and runs them in parallel, so you do not need to manage chunking yourself. Each input must still conform to the embedding model's maximum token limit per input, so use `truncateInputTokens` to handle inputs that may be too long (truncation happens from the right, preserving the beginning of the text).
+The SDK groups inputs into requests of up to 1,000 items and sends up to five requests concurrently per `embed` call. Use `EmbeddingService.Builder.batchSize(int)` to set a limit from 1 to 1,000 and `concurrencyLimit(int)` to set a limit from 1 to 10. Results follow the input order and the aggregated response uses the first batch's timestamp. When an operation uses multiple requests, the SDK throws a `JsonException` if a batch returns a different number of embeddings than inputs. Use `truncateInputTokens` to enforce the model's per-input token limit while preserving the beginning of each text.
 
 Use `EmbeddingParameters` to control token truncation and whether to include the original input text in the response.
 

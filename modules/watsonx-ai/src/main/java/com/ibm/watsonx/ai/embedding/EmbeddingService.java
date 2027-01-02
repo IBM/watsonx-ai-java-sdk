@@ -4,6 +4,7 @@
  */
 package com.ibm.watsonx.ai.embedding;
 
+import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
@@ -15,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import com.ibm.watsonx.ai.Crypto;
 import com.ibm.watsonx.ai.WatsonxService.ModelService;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.exception.JsonException;
 
 /**
  * Service class to interact with IBM watsonx.ai Text Embeddings APIs.
@@ -40,12 +42,17 @@ import com.ibm.watsonx.ai.core.auth.Authenticator;
  * @see Authenticator
  */
 public class EmbeddingService extends ModelService {
-    private static final int MAX_SIZE = 1000;
+    private static final int MAX_BATCH_SIZE = 1000;
+    private static final int MAX_CONCURRENCY = 10;
     private final EmbeddingRestClient client;
+    private final int batchSize;
+    private final int concurrencyLimit;
 
     private EmbeddingService(Builder builder) {
         super(builder);
         requireNonNull(builder.authenticator(), "authenticator cannot be null");
+        batchSize = builder.batchSize;
+        concurrencyLimit = builder.concurrencyLimit;
         client = EmbeddingRestClient.builder()
             .baseUrl(baseUrl)
             .version(version)
@@ -117,36 +124,47 @@ public class EmbeddingService extends ModelService {
         final String transactionId = nonNull(parameters) ? parameters.transactionId() : null;
         final EmbeddingRequestParameters requestParameters = nonNull(parameters) ? parameters.toEmbeddingRequestParameters() : null;
 
-        if (inputs.size() <= MAX_SIZE) {
+        if (inputs.size() <= batchSize) {
             var embeddingRequest = new EmbeddingPayload(modelId, spaceId, projectId, inputs, requestParameters, crypto);
             return client.embedding(transactionId, embeddingRequest);
         }
 
-        // Watsonx.ai embedding API allows a maximum of 1000 elements per request.
-        // Process multiple batches in parallel.
-        List<CompletableFuture<EmbeddingResponse>> futures = new ArrayList<>();
-
-        for (int fromIndex = 0; fromIndex < inputs.size(); fromIndex += MAX_SIZE) {
-            var toIndex = Math.min(fromIndex + MAX_SIZE, inputs.size());
-            var subList = inputs.subList(fromIndex, toIndex);
-            var embeddingRequest = new EmbeddingPayload(modelId, spaceId, projectId, subList, requestParameters, crypto);
-            futures.add(client.embeddingAsync(transactionId, embeddingRequest));
-        }
-
-        allOf(futures.toArray(new CompletableFuture[0])).join();
-
-        // Aggregate results from all completed futures
+        EmbeddingResponse first = null;
         int inputTokenCount = 0;
-        String createdAt = null;
+        boolean completeUsage = true;
         List<EmbeddingResponse.Result> results = new ArrayList<>();
-        for (var future : futures) {
-            var response = future.join();
-            results.addAll(response.results());
-            inputTokenCount += response.inputTokenCount();
-            createdAt = response.createdAt();
+        int nextInput = 0;
+        while (nextInput < inputs.size()) {
+            var futures = new ArrayList<CompletableFuture<EmbeddingResponse>>(concurrencyLimit);
+            while (nextInput < inputs.size() && futures.size() < concurrencyLimit) {
+                int end = nextInput + Math.min(batchSize, inputs.size() - nextInput);
+                var payload = new EmbeddingPayload(modelId, spaceId, projectId, inputs.subList(nextInput, end), requestParameters, crypto);
+                futures.add(client.embeddingAsync(transactionId, payload));
+                nextInput = end;
+            }
+            allOf(futures.toArray(CompletableFuture<?>[]::new)).join();
+
+            if (first == null)
+                first = futures.get(0).join();
+            for (var future : futures) {
+                var response = future.join();
+                var batchResults = response.results();
+                int offset = results.size();
+                int expected = Math.min(batchSize, inputs.size() - offset);
+                int received = isNull(batchResults) ? 0 : batchResults.size();
+                if (received != expected)
+                    throw new JsonException("Expected %d embeddings for the batch at input index %d, but received %d"
+                        .formatted(expected, offset, received));
+                results.addAll(batchResults);
+                if (nonNull(response.inputTokenCount()))
+                    inputTokenCount += response.inputTokenCount();
+                else
+                    completeUsage = false;
+            }
         }
 
-        return new EmbeddingResponse(modelId, createdAt, results, inputTokenCount);
+        return new EmbeddingResponse(requireNonNullElse(first.modelId(), modelId), first.createdAt(), results,
+            completeUsage ? inputTokenCount : null);
     }
 
     /**
@@ -179,7 +197,36 @@ public class EmbeddingService extends ModelService {
      */
     public final static class Builder extends ModelService.Builder<Builder> {
 
+        private int batchSize = MAX_BATCH_SIZE;
+        private int concurrencyLimit = 5;
+
         private Builder() {}
+
+        /**
+         * Sets the maximum inputs sent in one embedding request. Defaults to 1000.
+         *
+         * @param batchSize number of inputs per request, from 1 to 1000
+         * @return this builder
+         */
+        public Builder batchSize(int batchSize) {
+            if (batchSize < 1 || batchSize > MAX_BATCH_SIZE)
+                throw new IllegalArgumentException("batchSize must be between 1 and " + MAX_BATCH_SIZE);
+            this.batchSize = batchSize;
+            return this;
+        }
+
+        /**
+         * Sets the maximum number of simultaneous requests for one embedding operation. Defaults to 5.
+         *
+         * @param concurrencyLimit number of concurrent requests, from 1 to 10
+         * @return this builder
+         */
+        public Builder concurrencyLimit(int concurrencyLimit) {
+            if (concurrencyLimit < 1 || concurrencyLimit > MAX_CONCURRENCY)
+                throw new IllegalArgumentException("concurrencyLimit must be between 1 and " + MAX_CONCURRENCY);
+            this.concurrencyLimit = concurrencyLimit;
+            return this;
+        }
 
         /**
          * Builds a {@link EmbeddingService} instance using the configured parameters.

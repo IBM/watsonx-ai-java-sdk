@@ -109,7 +109,7 @@ ModelGatewayEmbeddingResponse response = service.embed(List.of("Hello, world!"),
 
 ### With a Request Object
 
-`ModelGatewayEmbeddingRequest` bundles the inputs and the parameters into a single value you can build once and reuse:
+`ModelGatewayEmbeddingRequest` bundles the inputs and parameters into a reusable value. For more than 1,000 inputs, the SDK makes consecutive requests with up to 1,000 inputs each, offsets the returned indexes and sums token usage across batches.
 
 ```java
 ModelGatewayEmbeddingRequest request = ModelGatewayEmbeddingRequest.builder()
