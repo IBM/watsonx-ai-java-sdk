@@ -67,6 +67,7 @@ ProjectService service = ProjectService.builder()
 ### Retrieving a Project
 
 `findProject` returns an `Optional`. It is present when the project exists and empty when the API returns 404.
+`getProject(projectId)` propagates HTTP 404 as a `WatsonxException`. Pass a comma-separated `include` argument to request specific sections, for example `getProject(projectId, "everything,credentials")`.
 
 ```java
 // Throw if not found
@@ -109,8 +110,11 @@ System.out.println(props.bucketRegion()); // → us-south
 System.out.println(props.endpointUrl());  // → https://s3.us-south.cloud-object-storage.appdomain.cloud
 
 ProjectStorageCredential editorCreds = props.credentials().get("editor");
-System.out.println(editorCreds.accessKeyId());     // → 59312addf5da45f4b5b73d04d44e25fa
-System.out.println(editorCreds.secretAccessKey()); // → 7b1f4b020052f7...
+if (editorCreds != null) {
+    // Pass these values directly to the client that needs them.
+    String accessKeyId = editorCreds.accessKeyId();
+    String secretAccessKey = editorCreds.secretAccessKey();
+}
 ```
 
 ### Listing Compute Instances
