@@ -24,6 +24,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.BodyHandlers;
@@ -47,6 +48,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,10 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -472,6 +478,78 @@ public class RetryInterceptorTest {
             assertEquals(httpResponse, result);
             verify(httpClient, times(2)).send(any(), any(BodyHandler.class));
             verify(mockInterceptor, times(2)).intercept(any(), eq(bodyHandler), anyInt(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "GET,500", "GET,521", "GET,524", "HEAD,500", "HEAD,521", "HEAD,524" })
+        void should_retry_read_requests_at_most_three_times_on_server_errors(String method, int status) throws Exception {
+            var request = request(method);
+            when(chain.proceed(request, bodyHandler)).thenThrow(new WatsonxException(status));
+
+            var ex = assertThrows(WatsonxException.class, () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain));
+            assertEquals(status, ex.statusCode());
+            verify(chain, times(1 + Math.min(3, RetryInterceptor.ON_RETRYABLE_STATUS_CODES.maxRetries()))).proceed(request, bodyHandler);
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = { 500, 521, 524 })
+        void should_not_retry_post_requests_on_server_errors(int status) throws Exception {
+            var request = request("POST");
+            when(chain.proceed(request, bodyHandler)).thenThrow(new WatsonxException(status));
+
+            var ex = assertThrows(WatsonxException.class, () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain));
+            assertEquals(status, ex.statusCode());
+            verify(chain, times(1)).proceed(request, bodyHandler);
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = { 429, 502, 503, 504, 520 })
+        void should_retry_post_requests_up_to_the_configured_limit_on_transient_errors(int status) throws Exception {
+            var request = request("POST");
+            when(chain.proceed(request, bodyHandler)).thenThrow(new WatsonxException(status));
+
+            assertThrows(WatsonxException.class, () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain));
+            verify(chain, times(RetryInterceptor.ON_RETRYABLE_STATUS_CODES.maxRetries() + 1)).proceed(request, bodyHandler);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { "GET", "POST" })
+        void should_not_retry_non_transient_status_codes(String method) throws Exception {
+            var request = request(method);
+            when(chain.proceed(request, bodyHandler)).thenThrow(new WatsonxException(404));
+
+            assertThrows(WatsonxException.class, () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain));
+            verify(chain, times(1)).proceed(request, bodyHandler);
+        }
+
+        @Test
+        void should_use_the_configured_delay_and_cap_exponential_backoff_at_eight_seconds() throws Exception {
+            var request = request("GET");
+            when(chain.proceed(request, bodyHandler)).thenThrow(new WatsonxException(503));
+
+            var policy = RetryInterceptor.ON_RETRYABLE_STATUS_CODES;
+            assertThrows(WatsonxException.class, () -> policy.intercept(request, bodyHandler, 0, chain));
+
+            var expected =
+                LongStream.iterate(policy.retryInterval().toMillis(), delay -> policy.exponentialBackoff() ? Math.min(delay * 2, 8000) : delay)
+                    .limit(policy.maxRetries())
+                    .filter(delay -> delay != 0)
+                    .boxed()
+                    .toList();
+            var delays = ArgumentCaptor.forClass(Duration.class);
+            verify(chain, times(expected.size())).pause(delays.capture());
+            assertEquals(expected, delays.getAllValues().stream().map(Duration::toMillis).toList());
+        }
+
+        @Test
+        void should_use_the_status_code_retry_settings() {
+            var policy = RetryInterceptor.ON_RETRYABLE_STATUS_CODES;
+            var configuredDelay = RetryConfig.statusCodesInitialRetryInterval();
+            var backoff = RetryConfig.statusCodesExponentialBackoffEnabled();
+            var maxDelay = Duration.ofSeconds(8);
+            assertEquals(backoff, policy.exponentialBackoff());
+            assertEquals(backoff && configuredDelay.compareTo(maxDelay) > 0 ? maxDelay : configuredDelay, policy.retryInterval());
+            assertEquals(RetryConfig.statusCodesMaxRetries(), policy.maxRetries());
         }
 
     }
@@ -1075,6 +1153,29 @@ public class RetryInterceptorTest {
             verify(mockInterceptor, times(2)).intercept(any(), eq(bodyHandler), anyInt(), any());
         }
 
+
+        @Test
+        void should_not_retry_post_requests_on_server_errors() throws Exception {
+            var request = request("POST");
+            when(chain.proceed(request, bodyHandler)).thenReturn(failedFuture(new WatsonxException(500)));
+
+            var ex = assertThrows(CompletionException.class,
+                () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain).join());
+            assertEquals(500, ((WatsonxException) ex.getCause()).statusCode());
+            verify(chain, times(1)).proceed(request, bodyHandler);
+        }
+
+        @Test
+        void should_retry_read_requests_at_most_three_times_on_server_errors() throws Exception {
+            var request = request("GET");
+            when(chain.proceed(request, bodyHandler)).thenReturn(failedFuture(new WatsonxException(524)));
+
+            var ex = assertThrows(CompletionException.class,
+                () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain).join());
+            assertEquals(524, ((WatsonxException) ex.getCause()).statusCode());
+            verify(chain, times(1 + Math.min(3, RetryInterceptor.ON_RETRYABLE_STATUS_CODES.maxRetries()))).proceed(request, bodyHandler);
+        }
+
     }
 
     @Test
@@ -1189,6 +1290,14 @@ public class RetryInterceptorTest {
         assertEquals(3, interceptor.maxRetries());
         assertEquals(java.time.Duration.ofMillis(50), interceptor.retryInterval());
         assertTrue(interceptor.exponentialBackoff());
+    }
+
+    private static HttpRequest request(String method) {
+        var body = "POST".equals(method) ? BodyPublishers.ofString("{}") : BodyPublishers.noBody();
+        return HttpRequest.newBuilder(URI.create("https://example.com"))
+            .header(BaseHttpClient.REQUEST_ID_HEADER, "retry-limit-" + method)
+            .method(method, body)
+            .build();
     }
 
     private RetryInterceptor onTokenExpired(int maxRetries) {

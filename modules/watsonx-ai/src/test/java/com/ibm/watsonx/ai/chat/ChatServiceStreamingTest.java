@@ -1649,7 +1649,7 @@ public class ChatServiceStreamingTest extends AbstractWatsonxTest {
         assertDoesNotThrow(() -> CompletableFuture.allOf(
             chatService.chatStreaming("Hello 1", mock(ChatHandler.class)),
             chatService.chatStreaming("Hello 2", mock(ChatHandler.class))
-        ).get(3, TimeUnit.SECONDS));
+        ).get(8, TimeUnit.SECONDS));
         int count = wireMock.findAll(postRequestedFor(urlMatching("/ml/v1/text/chat_stream.*"))).size();
         assertEquals(10, count);
     }

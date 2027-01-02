@@ -19,7 +19,7 @@ Each service sends its requests through the following interceptors, in this fixe
 
 1. **Retry on expired token**: retries the request once, with a freshly obtained token, if the first attempt failed because the authentication token expired.
 2. **Authentication**: attaches the `Authorization` header using the configured `Authenticator` (an IBM Cloud API key, an IAM token, or CP4D credentials). Present only when an authenticator is configured. See [Authentication](../authentication).
-3. **Retry on transient errors**: retries the request on retryable HTTP status codes (`429`, `502`, `503`, `504`, `520`), with configurable backoff. See [Environment Variables](./environment-variables#retry-configuration).
+3. **Retry on transient errors**: retries the request on retryable HTTP status codes (`429`, `502`, `503`, `504`, `520`, plus `500`, `521` and `524` for `GET` and `HEAD` requests), with configurable backoff. See [Environment Variables](./environment-variables#retry-configuration).
 4. **Logging**: logs the request and response through SLF4J, or delegates to a custom `HttpRequestLogger` / `HttpResponseLogger`. Present only when request or response logging is enabled. See [Request logging](./http-client#request-logging).
 
 Logging sits last in the chain, closest to the actual network call. A retried request passes through it once per attempt, so a request retried twice produces three request/response log entries, not one.

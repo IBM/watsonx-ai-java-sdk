@@ -19,14 +19,14 @@ import java.time.Duration;
  * <li>{@code WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES} - Maximum retries for expired token errors (default: 1)</li>
  * <li>{@code WATSONX_RETRY_STATUS_CODES_MAX_RETRIES} - Maximum retries for transient status codes (default: 10)</li>
  * <li>{@code WATSONX_RETRY_STATUS_CODES_BACKOFF_ENABLED} - Enable exponential backoff (default: true)</li>
- * <li>{@code WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS} - Initial retry interval in milliseconds (default: 20)</li>
+ * <li>{@code WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS} - Initial retry interval in milliseconds (default: 300)</li>
  * </ul>
  */
 public final class RetryConfig {
     private static final int DEFAULT_TOKEN_EXPIRED_MAX_RETRIES = 1;
     private static final int DEFAULT_STATUS_CODES_MAX_RETRIES = 10;
     private static final boolean DEFAULT_STATUS_CODES_BACKOFF_ENABLED = true;
-    private static final Duration DEFAULT_STATUS_CODES_INITIAL_INTERVAL = Duration.ofMillis(20);
+    private static final Duration DEFAULT_STATUS_CODES_INITIAL_INTERVAL = Duration.ofMillis(300);
 
     private RetryConfig() {}
 
@@ -49,7 +49,7 @@ public final class RetryConfig {
      * <p>
      * This value can be customized by setting the {@code WATSONX_RETRY_STATUS_CODES_MAX_RETRIES} environment variable.
      * <p>
-     * Applies to status codes: {@code 429}, {@code 502}, {@code 503}, {@code 504}, and {@code 520}.
+     * Applies to transient status codes. The interceptor applies a lower limit to some status codes and HTTP methods.
      * </p>
      *
      * @return the maximum number of retries for status codes, defaults to 10
@@ -82,7 +82,7 @@ public final class RetryConfig {
      * exponential backoff is enabled, this serves as the base interval that gets doubled with each retry.
      * </p>
      *
-     * @return the initial retry interval, defaults to 20 milliseconds
+     * @return the initial retry interval, defaults to 300 milliseconds
      */
     public static Duration statusCodesInitialRetryInterval() {
         return ofNullable(System.getenv("WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS"))

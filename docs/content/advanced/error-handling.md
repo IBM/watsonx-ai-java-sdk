@@ -156,7 +156,7 @@ When the HTTP timeout set with `timeout(Duration)` expires, the failure is not a
 
 ### Handling transient errors
 
-The SDK automatically retries `429`, `502`, `503`, `504`, and `520` responses with exponential backoff (see [Environment Variables](./environment-variables)). If retries are exhausted, `WatsonxException` is thrown with the final status code. To implement your own retry on top:
+The SDK automatically retries `429`, `502`, `503`, `504`, and `520` responses with exponential backoff starting at 300 ms and capped at 8 seconds. `GET` and `HEAD` requests also retry `500`, `521` and `524`, up to three times (see [Environment Variables](./environment-variables)). If retries are exhausted, `WatsonxException` is thrown with the final status code. To implement your own retry on top:
 
 ```java
 int attempts = 0;

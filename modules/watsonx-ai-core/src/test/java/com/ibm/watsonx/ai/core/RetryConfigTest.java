@@ -24,22 +24,26 @@ public class RetryConfigTest {
 
     @Test
     void should_use_default_token_expired_max_retries() {
+        environmentVariables.remove("WATSONX_RETRY_TOKEN_EXPIRED_MAX_RETRIES");
         assertEquals(1, RetryConfig.tokenExpiredMaxRetries());
     }
 
     @Test
     void should_use_default_status_codes_max_retries() {
+        environmentVariables.remove("WATSONX_RETRY_STATUS_CODES_MAX_RETRIES");
         assertEquals(10, RetryConfig.statusCodesMaxRetries());
     }
 
     @Test
     void should_use_default_status_codes_backoff_enabled() {
+        environmentVariables.remove("WATSONX_RETRY_STATUS_CODES_BACKOFF_ENABLED");
         assertTrue(RetryConfig.statusCodesExponentialBackoffEnabled());
     }
 
     @Test
     void should_use_default_status_codes_initial_retry_interval() {
-        assertEquals(Duration.ofMillis(20), RetryConfig.statusCodesInitialRetryInterval());
+        environmentVariables.remove("WATSONX_RETRY_STATUS_CODES_INITIAL_INTERVAL_MS");
+        assertEquals(Duration.ofMillis(300), RetryConfig.statusCodesInitialRetryInterval());
     }
 
     @Test
