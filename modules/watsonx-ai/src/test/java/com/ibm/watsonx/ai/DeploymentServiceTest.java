@@ -2567,16 +2567,6 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertEquals("Ciao mondo!", returnedResponse.toAssistantMessage().content());
     }
 
-    /**
-     * Awaits the streaming response and asserts that both the aggregated response and the partial chunks contain the expected content.
-     */
-    private void assertStreamedContent(CompletableFuture<ChatResponse> future, StringBuilder partial) {
-        var response = assertDoesNotThrow(() -> future.get(30, TimeUnit.SECONDS));
-        assertEquals("Ciao", response.toAssistantMessage().content());
-        assertEquals("Ciao", partial.toString());
-        partial.setLength(0);
-    }
-
     @Test
     void should_stream_chat_with_single_consumer_via_request() throws Exception {
 
@@ -3056,6 +3046,16 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
             assertEquals("Prompt variables do not match the deployment template. Missing []. Unexpected [city].", failure.getMessage());
             assertEquals(1, mockHttpRequest.getAllValues().size());
         });
+    }
+
+    /**
+     * Awaits the streaming response and asserts that both the aggregated response and the partial chunks contain the expected content.
+     */
+    private void assertStreamedContent(CompletableFuture<ChatResponse> future, StringBuilder partial) {
+        var response = assertDoesNotThrow(() -> future.get(30, TimeUnit.SECONDS));
+        assertEquals("Ciao", response.toAssistantMessage().content());
+        assertEquals("Ciao", partial.toString());
+        partial.setLength(0);
     }
 
 }

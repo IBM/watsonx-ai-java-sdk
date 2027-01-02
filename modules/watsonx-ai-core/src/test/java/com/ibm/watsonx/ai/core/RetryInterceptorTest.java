@@ -853,18 +853,6 @@ public class RetryInterceptorTest {
             }
         }
 
-        private HttpRequest cancellationRequest() {
-            return HttpRequest.newBuilder(URI.create("https://test.com"))
-                .header("Watsonx-AI-SDK-Request-Id", "cancellation-test")
-                .build();
-        }
-
-        private Runnable nextTask(BlockingQueue<Runnable> tasks) throws InterruptedException {
-            Runnable task = tasks.poll(3, TimeUnit.SECONDS);
-            assertNotNull(task, "Expected an asynchronous retry task");
-            return task;
-        }
-
         @Test
         @SuppressWarnings("unchecked")
         void should_retry_specified_number_of_times_when_null_pointer_exception_occurs() throws Exception {
@@ -1153,7 +1141,6 @@ public class RetryInterceptorTest {
             verify(mockInterceptor, times(2)).intercept(any(), eq(bodyHandler), anyInt(), any());
         }
 
-
         @Test
         void should_not_retry_post_requests_on_server_errors() throws Exception {
             var request = request("POST");
@@ -1174,6 +1161,19 @@ public class RetryInterceptorTest {
                 () -> RetryInterceptor.ON_RETRYABLE_STATUS_CODES.intercept(request, bodyHandler, 0, chain).join());
             assertEquals(524, ((WatsonxException) ex.getCause()).statusCode());
             verify(chain, times(1 + Math.min(3, RetryInterceptor.ON_RETRYABLE_STATUS_CODES.maxRetries()))).proceed(request, bodyHandler);
+        }
+
+
+        private HttpRequest cancellationRequest() {
+            return HttpRequest.newBuilder(URI.create("https://test.com"))
+                .header("Watsonx-AI-SDK-Request-Id", "cancellation-test")
+                .build();
+        }
+
+        private Runnable nextTask(BlockingQueue<Runnable> tasks) throws InterruptedException {
+            Runnable task = tasks.poll(3, TimeUnit.SECONDS);
+            assertNotNull(task, "Expected an asynchronous retry task");
+            return task;
         }
 
     }

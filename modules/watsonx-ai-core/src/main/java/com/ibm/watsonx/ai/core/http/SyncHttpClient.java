@@ -187,6 +187,25 @@ public final class SyncHttpClient extends BaseHttpClient {
             }
         }
 
+        @Override
+        public void resetToIndex(int index) {
+            this.index = index;
+        }
+
+        @Override
+        public void pause(Duration duration) throws IOException, InterruptedException {
+            if (deadline == null)
+                SyncHttpInterceptor.Chain.super.pause(duration);
+            else
+                deadline.pause(duration);
+        }
+
+        @Override
+        public void checkDeadline() throws HttpTimeoutException {
+            if (deadline != null)
+                deadline.remainingNanos();
+        }
+
         private <T> HttpResponse<T> execute(HttpRequest request, BodyHandler<T> bodyHandler)
             throws IOException, InterruptedException {
 
@@ -256,25 +275,6 @@ public final class SyncHttpClient extends BaseHttpClient {
             }
 
             return HttpUtils.extractBodyAsString(response);
-        }
-
-        @Override
-        public void resetToIndex(int index) {
-            this.index = index;
-        }
-
-        @Override
-        public void pause(Duration duration) throws IOException, InterruptedException {
-            if (deadline == null)
-                SyncHttpInterceptor.Chain.super.pause(duration);
-            else
-                deadline.pause(duration);
-        }
-
-        @Override
-        public void checkDeadline() throws HttpTimeoutException {
-            if (deadline != null)
-                deadline.remainingNanos();
         }
     }
 

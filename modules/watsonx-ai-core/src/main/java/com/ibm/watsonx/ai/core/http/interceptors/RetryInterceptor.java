@@ -123,20 +123,6 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
             throw new IllegalArgumentException("Retry interval must be positive when exponential backoff is enabled");
     }
 
-    private boolean canRetry(HttpRequest request, Throwable cause, int attempt) {
-        return attempt < maxRetries
-            && retryOn.stream().anyMatch(retry -> retry.clazz().isInstance(cause) && retry.predicate().map(p -> p.test(cause)).orElse(true))
-            && (requestRetryLimit == null || attempt < requestRetryLimit.applyAsInt(request, cause));
-    }
-
-    private Duration nextDelay(Duration current) {
-        if (!exponentialBackoff)
-            return current;
-        if (maxBackoff != null && current.compareTo(maxBackoff.dividedBy(2)) >= 0)
-            return maxBackoff;
-        return current.multipliedBy(2);
-    }
-
     @Override
     public <T> HttpResponse<T> intercept(HttpRequest request, BodyHandler<T> bodyHandler, int index, Chain chain)
         throws WatsonxException, IOException, InterruptedException {
@@ -411,5 +397,19 @@ public final class RetryInterceptor implements SyncHttpInterceptor, AsyncHttpInt
         public RetryInterceptor build() {
             return new RetryInterceptor(this);
         }
+    }
+
+    private boolean canRetry(HttpRequest request, Throwable cause, int attempt) {
+        return attempt < maxRetries
+            && retryOn.stream().anyMatch(retry -> retry.clazz().isInstance(cause) && retry.predicate().map(p -> p.test(cause)).orElse(true))
+            && (requestRetryLimit == null || attempt < requestRetryLimit.applyAsInt(request, cause));
+    }
+
+    private Duration nextDelay(Duration current) {
+        if (!exponentialBackoff)
+            return current;
+        if (maxBackoff != null && current.compareTo(maxBackoff.dividedBy(2)) >= 0)
+            return maxBackoff;
+        return current.multipliedBy(2);
     }
 }

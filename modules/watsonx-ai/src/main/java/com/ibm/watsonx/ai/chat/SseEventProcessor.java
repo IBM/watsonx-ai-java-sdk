@@ -222,6 +222,102 @@ public class SseEventProcessor {
         }
     }
 
+    /**
+     * Completes pending tool calls when a trailing usage chunk or the end of the stream is reached.
+     * <p>
+     * Each tool call is emitted at most once, even when multiple terminal signals arrive. Choices stopped by a limit, cancellation, filtering or an
+     * error retain their partial tool calls without emitting pending completion callbacks. Previously emitted completions remain delivered.
+     * <p>
+     * A tool must have a function name and valid JSON object arguments, directly or as a JSON string, to emit a completion event. If the provider
+     * omits the finish reason, all tools in the choice must meet those conditions before any can complete. Incomplete tool data remains in the final
+     * response. Missing arguments are treated as an empty object.
+     *
+     * @return tool completion events, or an empty result when no pending tool call can complete
+     */
+    public ProcessResult completePendingToolCalls() {
+        var events = new ArrayList<CallbackEvent>();
+        for (var messageIndex : toolFetchers.keySet().stream().sorted().toList())
+            completeToolCalls(messageIndex, events);
+        return events.isEmpty() ? ProcessResult.empty() : ProcessResult.events(events);
+    }
+
+    /**
+     * Builds the final {@link TextChatResponse} from accumulated streaming data.
+     *
+     * @return the complete {@link TextChatResponse}
+     */
+    public TextChatResponse buildResponse() {
+
+        var choices = contentBuffers.keySet().stream()
+            .sorted()
+            .map(key -> {
+
+                var content = contentBuffers.get(key).isEmpty() ? null : contentBuffers.get(key).toString().trim();
+                var thinking = thinkingBuffers.get(key).isEmpty() ? null : thinkingBuffers.get(key).toString().trim();
+                var tools = toolFetchers.get(key);
+
+                var refusalBuffer = refusalBuffers.get(key);
+                var refusal = isNull(refusalBuffer) ? null : refusalBuffer.toString();
+                var resultMessage = new ResultMessage(roles.get(key), content, thinking, refusal,
+                    nonNull(tools) && !tools.isEmpty()
+                        ? tools.stream()
+                            .map(StreamingToolFetcher::build)
+                            .map(CompletedToolCall::toolCall)
+                            .toList()
+                        : null);
+
+                var logprobs = logprobsBuffers.get(key);
+                return new ResultChoice(key, resultMessage, finishReasons.get(key), isNull(logprobs) ? null : logprobs.toLogprobs());
+
+            }).toList();
+
+
+        var builder = responseBuilderFactory.get()
+            .created(created)
+            .createdAt(createdAt)
+            .id(id)
+            .modelId(modelId)
+            .object(object)
+            .model(model)
+            .modelVersion(modelVersion)
+            .extractionTags(extractionTags)
+            .usage(chatUsage)
+            .choices(choices)
+            .moderations(moderations)
+            .detections(detections);
+
+        // Gateway-only fields are set only when the factory produces a ModelGatewayChatResponse builder.
+        if (builder instanceof ModelGatewayChatResponse.Builder<?> gatewayBuilder)
+            gatewayBuilder.serviceTier(serviceTier)
+                .systemFingerprint(systemFingerprint)
+                .cached(cached);
+
+        return builder.build();
+    }
+
+    private static final class LogprobsBuffer {
+        private List<ChatLogprobs.Token> content;
+        private List<ChatLogprobs.Token> refusal;
+
+        private synchronized void append(ChatLogprobs logprobs) {
+            content = appendTokens(content, logprobs.content());
+            refusal = appendTokens(refusal, logprobs.refusal());
+        }
+
+        private synchronized ChatLogprobs toLogprobs() {
+            return new ChatLogprobs(content, refusal);
+        }
+
+        private static List<ChatLogprobs.Token> appendTokens(List<ChatLogprobs.Token> accumulated, List<ChatLogprobs.Token> tokens) {
+            if (isNull(tokens))
+                return accumulated;
+            if (isNull(accumulated))
+                return new ArrayList<>(tokens);
+            accumulated.addAll(tokens);
+            return accumulated;
+        }
+    }
+
     private ProcessResult processMessage(String partialMessage) {
         if (isNull(partialMessage))
             return ProcessResult.empty();
@@ -465,25 +561,6 @@ public class SseEventProcessor {
 
     }
 
-    /**
-     * Completes pending tool calls when a trailing usage chunk or the end of the stream is reached.
-     * <p>
-     * Each tool call is emitted at most once, even when multiple terminal signals arrive. Choices stopped by a limit, cancellation, filtering or an
-     * error retain their partial tool calls without emitting pending completion callbacks. Previously emitted completions remain delivered.
-     * <p>
-     * A tool must have a function name and valid JSON object arguments, directly or as a JSON string, to emit a completion event. If the provider
-     * omits the finish reason, all tools in the choice must meet those conditions before any can complete. Incomplete tool data remains in the final
-     * response. Missing arguments are treated as an empty object.
-     *
-     * @return tool completion events, or an empty result when no pending tool call can complete
-     */
-    public ProcessResult completePendingToolCalls() {
-        var events = new ArrayList<CallbackEvent>();
-        for (var messageIndex : toolFetchers.keySet().stream().sorted().toList())
-            completeToolCalls(messageIndex, events);
-        return events.isEmpty() ? ProcessResult.empty() : ProcessResult.events(events);
-    }
-
     private void completeToolCalls(int messageIndex, List<CallbackEvent> events) {
         var tools = toolFetchers.get(messageIndex);
         if (isNull(tools) || tools.isEmpty())
@@ -505,83 +582,6 @@ public class SseEventProcessor {
 
     private static boolean isCallable(StreamingToolFetcher tool) {
         return nonNull(tool.getName()) && Json.isValidObjectOrEncodedObject(tool.arguments());
-    }
-
-    /**
-     * Builds the final {@link TextChatResponse} from accumulated streaming data.
-     *
-     * @return the complete {@link TextChatResponse}
-     */
-    public TextChatResponse buildResponse() {
-
-        var choices = contentBuffers.keySet().stream()
-            .sorted()
-            .map(key -> {
-
-                var content = contentBuffers.get(key).isEmpty() ? null : contentBuffers.get(key).toString().trim();
-                var thinking = thinkingBuffers.get(key).isEmpty() ? null : thinkingBuffers.get(key).toString().trim();
-                var tools = toolFetchers.get(key);
-
-                var refusalBuffer = refusalBuffers.get(key);
-                var refusal = isNull(refusalBuffer) ? null : refusalBuffer.toString();
-                var resultMessage = new ResultMessage(roles.get(key), content, thinking, refusal,
-                    nonNull(tools) && !tools.isEmpty()
-                        ? tools.stream()
-                            .map(StreamingToolFetcher::build)
-                            .map(CompletedToolCall::toolCall)
-                            .toList()
-                        : null);
-
-                var logprobs = logprobsBuffers.get(key);
-                return new ResultChoice(key, resultMessage, finishReasons.get(key), isNull(logprobs) ? null : logprobs.toLogprobs());
-
-            }).toList();
-
-
-        var builder = responseBuilderFactory.get()
-            .created(created)
-            .createdAt(createdAt)
-            .id(id)
-            .modelId(modelId)
-            .object(object)
-            .model(model)
-            .modelVersion(modelVersion)
-            .extractionTags(extractionTags)
-            .usage(chatUsage)
-            .choices(choices)
-            .moderations(moderations)
-            .detections(detections);
-
-        // Gateway-only fields are set only when the factory produces a ModelGatewayChatResponse builder.
-        if (builder instanceof ModelGatewayChatResponse.Builder<?> gatewayBuilder)
-            gatewayBuilder.serviceTier(serviceTier)
-                .systemFingerprint(systemFingerprint)
-                .cached(cached);
-
-        return builder.build();
-    }
-
-    private static final class LogprobsBuffer {
-        private List<ChatLogprobs.Token> content;
-        private List<ChatLogprobs.Token> refusal;
-
-        private synchronized void append(ChatLogprobs logprobs) {
-            content = appendTokens(content, logprobs.content());
-            refusal = appendTokens(refusal, logprobs.refusal());
-        }
-
-        private synchronized ChatLogprobs toLogprobs() {
-            return new ChatLogprobs(content, refusal);
-        }
-
-        private static List<ChatLogprobs.Token> appendTokens(List<ChatLogprobs.Token> accumulated, List<ChatLogprobs.Token> tokens) {
-            if (isNull(tokens))
-                return accumulated;
-            if (isNull(accumulated))
-                return new ArrayList<>(tokens);
-            accumulated.addAll(tokens);
-            return accumulated;
-        }
     }
 
     private int resolveToolIndex(ToolCall delta, List<StreamingToolFetcher> tools) {

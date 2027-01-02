@@ -355,11 +355,6 @@ public class EmbeddingServiceTest extends AbstractWatsonxTest {
             response.results().stream().map(Result::embedding).toList());
     }
 
-    private String embeddingBatch(int start, int end, String createdAt) {
-        var results = IntStream.range(start, end).mapToObj(i -> new Result(List.of((float) i), null)).toList();
-        return Json.toJson(new EmbeddingResponse(MODEL_ID, createdAt, results, end - start));
-    }
-
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "{}|0",
@@ -529,6 +524,11 @@ public class EmbeddingServiceTest extends AbstractWatsonxTest {
                 .authenticator(mockAuthenticator).projectId("project").modelId("model").build();
             assertPreservesInterrupt(interruption, () -> service.embed("input"));
         });
+    }
+
+    private String embeddingBatch(int start, int end, String createdAt) {
+        var results = IntStream.range(start, end).mapToObj(i -> new Result(List.of((float) i), null)).toList();
+        return Json.toJson(new EmbeddingResponse(MODEL_ID, createdAt, results, end - start));
     }
 
     private void assertPreservesInterrupt(InterruptedException interruption, Runnable request) {

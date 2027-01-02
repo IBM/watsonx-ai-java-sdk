@@ -100,32 +100,6 @@ public class TokenizationService extends ModelService {
     }
 
     /**
-     * Builds the TokenizationRequest.
-     *
-     * @param input The input string to be tokenized.
-     * @param parameters Tokenization parameters.
-     * @return A built TokenizationRequest.
-     */
-    private TokenizationRequest buildTokenizationRequest(String input, TokenizationParameters parameters) {
-        requireNonNull(input, "Input cannot be null");
-
-        ProjectSpace projectSpace = resolveProjectSpace(parameters);
-        String projectId = projectSpace.projectId();
-        String spaceId = projectSpace.spaceId();
-        String modelId = this.modelId;
-        Crypto crypto = null;
-        Parameters requestParameters = new Parameters(false);
-
-        if (nonNull(parameters)) {
-            modelId = requireNonNullElse(parameters.modelId(), this.modelId);
-            requestParameters = parameters.toTokenizationRequestParameters();
-            crypto = nonNull(parameters.crypto()) ? new Crypto(parameters.crypto()) : null;
-        }
-
-        return new TokenizationRequest(modelId, input, projectId, spaceId, requestParameters, crypto);
-    }
-
-    /**
      * Returns a new {@link Builder} instance.
      * <p>
      * <b>Example usage:</b>
@@ -162,5 +136,31 @@ public class TokenizationService extends ModelService {
         public TokenizationService build() {
             return new TokenizationService(this);
         }
+    }
+
+    /**
+     * Builds the TokenizationRequest.
+     *
+     * @param input The input string to be tokenized.
+     * @param parameters Tokenization parameters.
+     * @return A built TokenizationRequest.
+     */
+    private TokenizationRequest buildTokenizationRequest(String input, TokenizationParameters parameters) {
+        requireNonNull(input, "Input cannot be null");
+
+        ProjectSpace projectSpace = resolveProjectSpace(parameters);
+        String projectId = projectSpace.projectId();
+        String spaceId = projectSpace.spaceId();
+        String modelId = this.modelId;
+        Crypto crypto = null;
+        Parameters requestParameters = new Parameters(false);
+
+        if (nonNull(parameters)) {
+            modelId = requireNonNullElse(parameters.modelId(), this.modelId);
+            requestParameters = parameters.toTokenizationRequestParameters();
+            crypto = nonNull(parameters.crypto()) ? new Crypto(parameters.crypto()) : null;
+        }
+
+        return new TokenizationRequest(modelId, input, projectId, spaceId, requestParameters, crypto);
     }
 }

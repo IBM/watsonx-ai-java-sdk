@@ -331,6 +331,220 @@ public class BatchService extends ScopedService {
         return submitAndFetch(inputStream, fileName, parameters, clazz, false);
     }
 
+    /**
+     * Submits a batch of chat requests, waits for completion, and returns the results.
+     * <p>
+     * The returned results maintain input order. The SDK assigns each request a numeric {@code custom_id} equal to its zero-based input position.
+     *
+     * @param requests the list of {@link ChatRequest} objects to process in batch
+     * @return a list of {@link BatchResult} containing the {@link ChatResponse} for each request
+     */
+    public List<BatchResult<ChatResponse>> submitChatRequestsAndFetch(List<ChatRequest> requests) {
+        return submitChatRequestsAndFetch(requests, true).results();
+    }
+
+    /**
+     * Submits chat requests as a batch and returns the final job details and any available results in input order. The SDK assigns each request a
+     * numeric {@code custom_id} equal to its zero-based input position.
+     *
+     * @param requests the chat requests to process
+     * @return the terminal batch details and any available chat results
+     */
+    public BatchOutput<ChatResponse> submitChatRequestsAndFetchWithDetails(List<ChatRequest> requests) {
+        return submitChatRequestsAndFetch(requests, false);
+    }
+
+    /**
+     * Submits a batch job using the provided {@link BatchCreateRequest}.
+     *
+     * @param request the {@link BatchCreateRequest} describing the batch job
+     * @return a {@link BatchData} object containing the metadata of the submitted batch job
+     */
+    public BatchData submit(BatchCreateRequest request) {
+        return submit(request, null);
+    }
+
+    /**
+     * Retrieves the details of a batch job by its identifier.
+     *
+     * @param batchId the unique identifier of the batch job to retrieve
+     * @return a {@link BatchData} object containing the current metadata of the batch job
+     */
+    public BatchData retrieve(String batchId) {
+        return retrieve(BatchRetrieveRequest.builder().batchId(batchId).build());
+    }
+
+    /**
+     * Retrieves the details of a batch job by its identifier.
+     *
+     * @param request the {@link BatchRetrieveRequest} containing the batch job identifier
+     * @return a {@link BatchData} object containing the current metadata of the batch job
+     */
+    public BatchData retrieve(BatchRetrieveRequest request) {
+        requireNonNull(request, "request cannot be null");
+        requireNonNull(request.batchId(), "request.batchId cannot be null");
+
+        var projectSpace = resolveProjectSpace(request);
+
+        return client.retrieve(
+            BatchRetrieveRequest.builder()
+                .projectId(projectSpace.projectId())
+                .spaceId(projectSpace.spaceId())
+                .batchId(request.batchId())
+                .transactionId(request.transactionId())
+                .build());
+    }
+
+    /**
+     * Lists all batch jobs.
+     *
+     * @return a {@link BatchListResponse} containing the list of batch jobs
+     */
+    public BatchListResponse list() {
+        return list(BatchListRequest.builder().build());
+    }
+
+    /**
+     * Lists batch jobs according to the provided {@link BatchListRequest}.
+     *
+     * @param request the {@link BatchListRequest} containing optional filtering and pagination parameters
+     * @return a {@link BatchListResponse} containing the list of batch jobs
+     */
+    public BatchListResponse list(BatchListRequest request) {
+        requireNonNull(request, "request cannot be null");
+        var projectSpace = resolveProjectSpace(request);
+        return client.list(
+            BatchListRequest.builder()
+                .limit(request.limit())
+                .projectId(projectSpace.projectId())
+                .spaceId(projectSpace.spaceId())
+                .transactionId(request.transactionId())
+                .build());
+    }
+
+    /**
+     * Cancels a batch job by its identifier.
+     *
+     * @param batchId the unique identifier of the batch job to cancel
+     * @return a {@link BatchData} object containing the updated metadata of the cancelled batch job
+     */
+    public BatchData cancel(String batchId) {
+        return cancel(BatchCancelRequest.builder().batchId(batchId).build());
+    }
+
+    /**
+     * Cancels a batch job using the provided {@link BatchCancelRequest}.
+     *
+     * @param request the {@link BatchCancelRequest} containing the batch job identifier and optional parameters
+     * @return a {@link BatchData} object containing the updated metadata of the cancelled batch job
+     */
+    public BatchData cancel(BatchCancelRequest request) {
+        requireNonNull(request, "request cannot be null");
+        requireNonNull(request.batchId(), "request.batchId cannot be null");
+
+        var projectSpace = resolveProjectSpace(request);
+
+        return client.cancel(
+            BatchCancelRequest.builder()
+                .projectId(projectSpace.projectId())
+                .spaceId(projectSpace.spaceId())
+                .batchId(request.batchId())
+                .transactionId(request.transactionId())
+                .build());
+    }
+
+    /**
+     * Returns a new {@link Builder} instance.
+     * <p>
+     * <b>Example usage:</b>
+     *
+     * <pre>{@code
+     * BatchService batchService = BatchService.builder()
+     *     .baseUrl("https://...")  // or use CloudRegion
+     *     .apiKey("my-api-key")    // creates an IBM Cloud Authenticator
+     *     .projectId("project-id")
+     *     .endpoint("/v1/chat/completions")
+     *     .fileService(fileService)
+     *     .build();
+     * }</pre>
+     *
+     * @return a new {@link Builder} instance
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class for constructing {@link BatchService} instances with configurable parameters.
+     */
+    public final static class Builder extends ScopedService.Builder<Builder> {
+        private FileService fileService;
+        private String endpoint;
+        private Boolean removeUploadedFile;
+        private Boolean removeOutputFile;
+
+        private Builder() {}
+
+        /**
+         * Sets the {@link FileService} used to upload files and retrieve batch output.
+         * <p>
+         * Required when submitting jobs via file upload (i.e., using {@link Path}, {@link File}, or {@link InputStream} overloads) or when using
+         * {@code submitAndFetch}.
+         *
+         * @param fileService the {@link FileService} instance to use
+         * @return this builder
+         */
+        public Builder fileService(FileService fileService) {
+            this.fileService = fileService;
+            return this;
+        }
+
+        /**
+         * Sets the default endpoint for batch inference requests (e.g., {@code /v1/chat/completions}).
+         * <p>
+         * This value is used when the submitted {@link BatchCreateRequest} does not specify an endpoint.
+         *
+         * @param endpoint the default endpoint path
+         * @return this builder
+         */
+        public Builder endpoint(String endpoint) {
+            this.endpoint = endpoint;
+            return this;
+        }
+
+        /**
+         * Sets whether the input file should be automatically deleted after the batch job completes. By default, files uploaded by this service
+         * during submission are removed and files submitted by ID are retained.
+         *
+         * @param removeUploadedFile {@code true} to delete the input file after completion
+         * @return this builder
+         */
+        public Builder removeUploadedFile(Boolean removeUploadedFile) {
+            this.removeUploadedFile = removeUploadedFile;
+            return this;
+        }
+
+        /**
+         * Sets whether the output file should be automatically deleted after the batch job completes.
+         *
+         * @param removeOutputFile {@code true} to delete the output file after completion
+         * @return this builder
+         */
+        public Builder removeOutputFile(Boolean removeOutputFile) {
+            this.removeOutputFile = removeOutputFile;
+            return this;
+        }
+
+        /**
+         * Builds a {@link BatchService} instance using the configured parameters.
+         *
+         * @return a new instance of {@link BatchService}
+         */
+        public BatchService build() {
+            return new BatchService(this);
+        }
+    }
+
     private <T> BatchOutput<T> submitAndFetch(InputStream inputStream, String fileName, BatchCreateRequest parameters, Class<T> clazz,
         boolean requireCompleted) {
         requireNonNull(clazz, "clazz cannot be null");
@@ -483,29 +697,6 @@ public class BatchService extends ScopedService {
             || "expired".equalsIgnoreCase(status);
     }
 
-    /**
-     * Submits a batch of chat requests, waits for completion, and returns the results.
-     * <p>
-     * The returned results maintain input order. The SDK assigns each request a numeric {@code custom_id} equal to its zero-based input position.
-     *
-     * @param requests the list of {@link ChatRequest} objects to process in batch
-     * @return a list of {@link BatchResult} containing the {@link ChatResponse} for each request
-     */
-    public List<BatchResult<ChatResponse>> submitChatRequestsAndFetch(List<ChatRequest> requests) {
-        return submitChatRequestsAndFetch(requests, true).results();
-    }
-
-    /**
-     * Submits chat requests as a batch and returns the final job details and any available results in input order. The SDK assigns each request a
-     * numeric {@code custom_id} equal to its zero-based input position.
-     *
-     * @param requests the chat requests to process
-     * @return the terminal batch details and any available chat results
-     */
-    public BatchOutput<ChatResponse> submitChatRequestsAndFetchWithDetails(List<ChatRequest> requests) {
-        return submitChatRequestsAndFetch(requests, false);
-    }
-
     private BatchOutput<ChatResponse> submitChatRequestsAndFetch(List<ChatRequest> requests, boolean requireCompleted) {
         // Create the JSONL strings
         var jsonl = new StringJoiner("\n");
@@ -547,16 +738,6 @@ public class BatchService extends ScopedService {
         return List.copyOf(ordered.values());
     }
 
-    /**
-     * Submits a batch job using the provided {@link BatchCreateRequest}.
-     *
-     * @param request the {@link BatchCreateRequest} describing the batch job
-     * @return a {@link BatchData} object containing the metadata of the submitted batch job
-     */
-    public BatchData submit(BatchCreateRequest request) {
-        return submit(request, null);
-    }
-
     private BatchData submit(BatchCreateRequest request, BatchSubmission submission) {
         requireNonNull(request, "request cannot be null");
         requireNonNull(request.inputFileId(), "request.inputFileId cannot be null");
@@ -572,95 +753,6 @@ public class BatchService extends ScopedService {
                 .endpoint(endpoint)
                 .build(),
             submission);
-    }
-
-    /**
-     * Retrieves the details of a batch job by its identifier.
-     *
-     * @param batchId the unique identifier of the batch job to retrieve
-     * @return a {@link BatchData} object containing the current metadata of the batch job
-     */
-    public BatchData retrieve(String batchId) {
-        return retrieve(BatchRetrieveRequest.builder().batchId(batchId).build());
-    }
-
-    /**
-     * Retrieves the details of a batch job by its identifier.
-     *
-     * @param request the {@link BatchRetrieveRequest} containing the batch job identifier
-     * @return a {@link BatchData} object containing the current metadata of the batch job
-     */
-    public BatchData retrieve(BatchRetrieveRequest request) {
-        requireNonNull(request, "request cannot be null");
-        requireNonNull(request.batchId(), "request.batchId cannot be null");
-
-        var projectSpace = resolveProjectSpace(request);
-
-        return client.retrieve(
-            BatchRetrieveRequest.builder()
-                .projectId(projectSpace.projectId())
-                .spaceId(projectSpace.spaceId())
-                .batchId(request.batchId())
-                .transactionId(request.transactionId())
-                .build());
-    }
-
-    /**
-     * Lists all batch jobs.
-     *
-     * @return a {@link BatchListResponse} containing the list of batch jobs
-     */
-    public BatchListResponse list() {
-        return list(BatchListRequest.builder().build());
-    }
-
-    /**
-     * Lists batch jobs according to the provided {@link BatchListRequest}.
-     *
-     * @param request the {@link BatchListRequest} containing optional filtering and pagination parameters
-     * @return a {@link BatchListResponse} containing the list of batch jobs
-     */
-    public BatchListResponse list(BatchListRequest request) {
-        requireNonNull(request, "request cannot be null");
-        var projectSpace = resolveProjectSpace(request);
-        return client.list(
-            BatchListRequest.builder()
-                .limit(request.limit())
-                .projectId(projectSpace.projectId())
-                .spaceId(projectSpace.spaceId())
-                .transactionId(request.transactionId())
-                .build());
-    }
-
-    /**
-     * Cancels a batch job by its identifier.
-     *
-     * @param batchId the unique identifier of the batch job to cancel
-     * @return a {@link BatchData} object containing the updated metadata of the cancelled batch job
-     */
-    public BatchData cancel(String batchId) {
-        return cancel(BatchCancelRequest.builder().batchId(batchId).build());
-    }
-
-    /**
-     * Cancels a batch job using the provided {@link BatchCancelRequest}.
-     *
-     * @param request the {@link BatchCancelRequest} containing the batch job identifier and optional parameters
-     * @return a {@link BatchData} object containing the updated metadata of the cancelled batch job
-     */
-    public BatchData cancel(BatchCancelRequest request) {
-        requireNonNull(request, "request cannot be null");
-        requireNonNull(request.batchId(), "request.batchId cannot be null");
-
-        var projectSpace = resolveProjectSpace(request);
-
-        return client.cancel(
-            BatchCancelRequest.builder()
-                .projectId(projectSpace.projectId())
-                .spaceId(projectSpace.spaceId())
-                .batchId(request.batchId())
-                .transactionId(request.transactionId())
-                .build());
     }
 
     /**
@@ -735,97 +827,5 @@ public class BatchService extends ScopedService {
 
         if (Boolean.TRUE.equals(request.removeOutputFile()))
             throw new IllegalArgumentException("removeOutputFile is not supported for the async method");
-    }
-
-    /**
-     * Returns a new {@link Builder} instance.
-     * <p>
-     * <b>Example usage:</b>
-     *
-     * <pre>{@code
-     * BatchService batchService = BatchService.builder()
-     *     .baseUrl("https://...")  // or use CloudRegion
-     *     .apiKey("my-api-key")    // creates an IBM Cloud Authenticator
-     *     .projectId("project-id")
-     *     .endpoint("/v1/chat/completions")
-     *     .fileService(fileService)
-     *     .build();
-     * }</pre>
-     *
-     * @return a new {@link Builder} instance
-     */
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Builder class for constructing {@link BatchService} instances with configurable parameters.
-     */
-    public final static class Builder extends ScopedService.Builder<Builder> {
-        private FileService fileService;
-        private String endpoint;
-        private Boolean removeUploadedFile;
-        private Boolean removeOutputFile;
-
-        private Builder() {}
-
-        /**
-         * Sets the {@link FileService} used to upload files and retrieve batch output.
-         * <p>
-         * Required when submitting jobs via file upload (i.e., using {@link Path}, {@link File}, or {@link InputStream} overloads) or when using
-         * {@code submitAndFetch}.
-         *
-         * @param fileService the {@link FileService} instance to use
-         * @return this builder
-         */
-        public Builder fileService(FileService fileService) {
-            this.fileService = fileService;
-            return this;
-        }
-
-        /**
-         * Sets the default endpoint for batch inference requests (e.g., {@code /v1/chat/completions}).
-         * <p>
-         * This value is used when the submitted {@link BatchCreateRequest} does not specify an endpoint.
-         *
-         * @param endpoint the default endpoint path
-         * @return this builder
-         */
-        public Builder endpoint(String endpoint) {
-            this.endpoint = endpoint;
-            return this;
-        }
-
-        /**
-         * Sets whether the input file should be automatically deleted after the batch job completes. By default, files uploaded by this service
-         * during submission are removed and files submitted by ID are retained.
-         *
-         * @param removeUploadedFile {@code true} to delete the input file after completion
-         * @return this builder
-         */
-        public Builder removeUploadedFile(Boolean removeUploadedFile) {
-            this.removeUploadedFile = removeUploadedFile;
-            return this;
-        }
-
-        /**
-         * Sets whether the output file should be automatically deleted after the batch job completes.
-         *
-         * @param removeOutputFile {@code true} to delete the output file after completion
-         * @return this builder
-         */
-        public Builder removeOutputFile(Boolean removeOutputFile) {
-            this.removeOutputFile = removeOutputFile;
-            return this;
-        }
-
-        /**
-         * Builds a {@link BatchService} instance using the configured parameters.
-         *
-         * @return a new instance of {@link BatchService}
-         */
-        public BatchService build() {
-            return new BatchService(this);
-        }
     }
 }

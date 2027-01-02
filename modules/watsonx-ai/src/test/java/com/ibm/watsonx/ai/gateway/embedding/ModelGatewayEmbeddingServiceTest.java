@@ -70,27 +70,6 @@ public class ModelGatewayEmbeddingServiceTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
     }
 
-    private void stubHttpResponse(String body) {
-        try {
-            when(mockHttpResponse.statusCode()).thenReturn(200);
-            when(mockHttpResponse.headers()).thenReturn(HttpHeaders.of(
-                Map.of("Content-Type", List.of("application/json")), (k, v) -> true));
-            when(mockHttpResponse.body()).thenReturn(body);
-            when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class)))
-                .thenReturn(mockHttpResponse);
-        } catch (Exception e) {
-            fail(e);
-        }
-    }
-
-    private ModelGatewayEmbeddingService buildService() {
-        return ModelGatewayEmbeddingService.builder()
-            .authenticator(mockAuthenticator)
-            .modelId(MODEL_ID)
-            .baseUrl("http://localhost")
-            .build();
-    }
-
     @Test
     void should_split_large_gateway_embedding_requests_and_merge_usage_and_indexes() {
         var path = "/ml/gateway/v1/embeddings?version=" + API_VERSION;
@@ -647,15 +626,6 @@ public class ModelGatewayEmbeddingServiceTest extends AbstractWatsonxTest {
         });
     }
 
-    private ModelGatewayEmbeddingService buildWireMockService() {
-        return ModelGatewayEmbeddingService.builder()
-            .authenticator(mockAuthenticator)
-            .modelId(MODEL_ID)
-            .baseUrl(URI.create("http://localhost:%s".formatted(wireMock.getPort())))
-            .version(API_VERSION)
-            .build();
-    }
-
     @Test
     void should_preserve_gateway_embedding_interruption() throws Exception {
         var interruption = new InterruptedException("Request interrupted");
@@ -667,6 +637,36 @@ public class ModelGatewayEmbeddingServiceTest extends AbstractWatsonxTest {
                 .authenticator(mockAuthenticator).modelId("model").build();
             assertPreservesInterrupt(interruption, () -> service.embed("input"));
         });
+    }
+
+    private void stubHttpResponse(String body) {
+        try {
+            when(mockHttpResponse.statusCode()).thenReturn(200);
+            when(mockHttpResponse.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Content-Type", List.of("application/json")), (k, v) -> true));
+            when(mockHttpResponse.body()).thenReturn(body);
+            when(mockSecureHttpClient.send(mockHttpRequest.capture(), any(BodyHandler.class)))
+                .thenReturn(mockHttpResponse);
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+
+    private ModelGatewayEmbeddingService buildService() {
+        return ModelGatewayEmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .baseUrl("http://localhost")
+            .build();
+    }
+
+    private ModelGatewayEmbeddingService buildWireMockService() {
+        return ModelGatewayEmbeddingService.builder()
+            .authenticator(mockAuthenticator)
+            .modelId(MODEL_ID)
+            .baseUrl(URI.create("http://localhost:%s".formatted(wireMock.getPort())))
+            .version(API_VERSION)
+            .build();
     }
 
     private void assertPreservesInterrupt(InterruptedException interruption, Runnable request) {
