@@ -59,32 +59,29 @@ TextClassificationService service = TextClassificationService.builder()
 
 ### Using Container References
 
-When documents are already stored in the default container created by your watsonx.ai deployment, use `ContainerReference` instead of `CosReference`. No COS URL or credentials are required.
+Use `ContainerReference` for documents in the default container of a project or deployment space. The classification request itself needs no separate COS URL or credentials.
 
-`ContainerReference.container()` is a path-free marker. The file path is supplied at call time as the first argument of `startClassification` or `classifyAndFetch`. This is the recommended approach when the service is configured once and used across multiple files.
+With `ContainerReference.of()`, the path comes from the method argument. A fixed input such as `ContainerReference.of("invoices/report.pdf")` takes precedence for the job, uploads and automatic source cleanup. For uploads or automatic source cleanup, use a fixed path that names a file. The explicit `deleteFile` method uses the object key you pass.
 
 ```java
 TextClassificationService service = TextClassificationService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
-    .documentReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
     .build();
 
 // The path passed here becomes the container path for the document
 ClassificationResult result = service.classifyAndFetch("invoices/q1-invoice.pdf");
 ```
 
-When using `ContainerReference`, upload methods (`uploadFile`, `uploadAndStartClassification`, `uploadClassifyAndFetch`) upload the file directly to the **project's default COS bucket** (resolved automatically from the project metadata). The platform then reads the file from that bucket during classification.
+With `ContainerReference`, `uploadFile`, `uploadAndStartClassification`, and `uploadClassifyAndFetch` upload directly to the default COS bucket of the project or deployment space. The classification service reads the file from that bucket.
 
 Per-call overrides work across types. A service built with `CosReference` defaults can use a `ContainerReference` for an individual call by setting it in `TextClassificationParameters`, and vice versa.
 
 #### COS access when using ContainerReference
 
-When a `ContainerReference` is configured as the default, direct COS operations (upload, delete, and per-call `CosReference` overrides via parameters) require the service to know the project's default COS bucket and endpoint URL. These are resolved automatically from the project metadata:
-
-- **Standard cloud regions**: if `baseUrl(CloudRegion)` was used, the service calls the Projects API automatically on first use. No extra configuration is required.
-- **Custom or on-premises deployments**: if a plain URL string was passed to `baseUrl(...)`, the service cannot derive the Projects API endpoint automatically. Pass an explicit `ProjectService` instance:
+For direct uploads and deletes with `ContainerReference`, the SDK looks up the bucket and endpoint in the project or space metadata. A known IBM Cloud ML endpoint supplies the data platform URL automatically. For a custom ML endpoint, set `platformUrl` to the data platform base URL. For project-scoped operations, a `ProjectService` can supply the project metadata.
 
 ```java
 ProjectService projectService = ProjectService.builder()
@@ -96,12 +93,12 @@ TextClassificationService service = TextClassificationService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl("https://ml.your-deployment.example.com")
-    .documentReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
     .projectService(projectService)
     .build();
 ```
 
-The resolved endpoint URL and bucket are cached after the first lookup. When only `spaceId` is configured (no `projectId`), lazy COS resolution is not supported, set `cosUrl` explicitly in that case.
+The SDK caches the bucket and endpoint per project or space. For a space backed by IBM Cloud Object Storage, `cosUrl` can override the endpoint returned in the space metadata. A `CosReference`, including a per-call override, supplies the bucket explicitly and requires `cosUrl`.
 
 ### Using a Separate COS Authenticator
 
@@ -128,8 +125,9 @@ TextClassificationService service = TextClassificationService.builder()
 | `projectId` | String | Conditional | Project ID where classification will be performed |
 | `spaceId` | String | Conditional | Space ID (alternative to `projectId`) |
 | `baseUrl` | String/CloudRegion | Yes | watsonx.ai service base URL |
-| `cosUrl` | String/CosUrl | Conditional | Cloud Object Storage base URL. Required when `documentReference` is a `CosReference`. Not required for `ContainerReference`, unless only `spaceId` is set (no `projectId`) |
+| `cosUrl` | String/CosUrl | Conditional | COS endpoint required when the document reference is a `CosReference`. Optional endpoint override for an IBM Cloud space container |
 | `projectService` | ProjectService | No | Explicit `ProjectService` for resolving the default COS bucket when using `ContainerReference` with a non-standard base URL. Auto-resolved from `CloudRegion` otherwise |
+| `platformUrl` | String | Conditional | Data platform base URL for project or space metadata when the ML URL does not map to a known `CloudRegion`. A `ProjectService` can be used for project metadata |
 | `documentReference` | DocumentReference | Yes | Input document location: a `CosReference` (connection ID + bucket) or `ContainerReference` (container path) |
 | `timeout` | Duration | No | Request timeout (default: 60 seconds) |
 | `logRequests` | Boolean | No | Enable request logging (default: false) |
@@ -189,7 +187,7 @@ TextClassificationService service = TextClassificationService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
-    .documentReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
     .build();
 
 ClassificationResult result = service.classifyAndFetch("invoices/q1-invoice.pdf");
@@ -239,21 +237,14 @@ service.deleteFile(BUCKET_NAME, "invoice.pdf");
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove a classification job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels a classification job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-TextClassificationResponse response = service.uploadAndStartClassification(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    TextClassificationDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. Use the overload with delete parameters and `hardDelete(true)` to permanently delete a job with a per-call scope override.
 
 > Deleting a non-existent ID returns `false`.
 

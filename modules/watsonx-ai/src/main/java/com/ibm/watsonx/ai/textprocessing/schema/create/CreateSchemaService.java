@@ -22,12 +22,16 @@ import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.WatsonxService.ScopedService;
 import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.project.ProjectService;
+import com.ibm.watsonx.ai.textprocessing.ContainerReference;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
 import com.ibm.watsonx.ai.textprocessing.CosUrl;
 import com.ibm.watsonx.ai.textprocessing.DeleteFileRequest;
+import com.ibm.watsonx.ai.textprocessing.DocumentReference;
 import com.ibm.watsonx.ai.textprocessing.Status;
 import com.ibm.watsonx.ai.textprocessing.UploadRequest;
 import com.ibm.watsonx.ai.textprocessing.schema.create.CreateSchemaResponse.CreateSchemaResult;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.ContainerStorage;
 
 /**
  * Service class to interact with IBM watsonx.ai Create Schema APIs.
@@ -53,15 +57,19 @@ import com.ibm.watsonx.ai.textprocessing.schema.create.CreateSchemaResponse.Crea
 public class CreateSchemaService extends ScopedService {
     private static final Logger logger = LoggerFactory.getLogger(CreateSchemaService.class);
     private final String cosUrl;
-    private final CosReference documentReference;
+    private final DocumentReference documentReference;
+    private final ContainerStorage containerStorage;
     private final CreateSchemaRestClient client;
 
     private CreateSchemaService(Builder builder) {
         super(builder);
         requireNonNull(builder.authenticator(), "authenticator cannot be null");
-        var tmpUrl = requireNonNull(builder.cosUrl, "cosUrl value cannot be null");
+        var tmpUrl = requireNonNullElse(builder.cosUrl, "");
         cosUrl = tmpUrl.endsWith("/") ? tmpUrl.substring(0, tmpUrl.length() - 1) : tmpUrl;
         documentReference = requireNonNull(builder.documentReference, "documentReference value cannot be null");
+        containerStorage = new ContainerStorage(builder.projectService, baseUrl, builder.platformUrl, cosUrl, builder.authenticator(),
+            builder.cosAuthenticator, httpClient, timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger,
+            responseLogLevel, verifySsl);
         client = CreateSchemaRestClient.builder()
             .cosUrl(cosUrl)
             .baseUrl(baseUrl)
@@ -315,8 +323,7 @@ public class CreateSchemaService extends ScopedService {
      */
     public boolean uploadFile(InputStream inputStream, String fileName) {
         var requestId = UUID.randomUUID().toString();
-        upload(requestId, inputStream, fileName, null, false);
-        return true;
+        return upload(requestId, inputStream, fileName, null, false);
     }
 
     /**
@@ -338,17 +345,45 @@ public class CreateSchemaService extends ScopedService {
      * @return true if the file was successfully deleted, false otherwise.
      */
     public boolean deleteFile(String transactionId, String bucketName, String fileName) {
+        if (documentReference instanceof ContainerReference) {
+            try {
+                return containerStorage.get(projectId, spaceId).deleteFile(transactionId, fileName);
+            } catch (FileNotFoundException e) {
+                return false;
+            }
+        }
+        requireCosUrl();
         return client.deleteFile(DeleteFileRequest.of(transactionId, bucketName, fileName));
     }
 
     /**
-     * Deletes a create schema request.
+     * Cancels an existing job and retains its metadata. This overload has the same effect as {@link #cancelRequest(String)}.
      *
-     * @param id The unique identifier of the create schema request to delete.
-     * @return {@code true} if the request was successfully deleted; {@code false} otherwise.
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
      */
     public boolean deleteRequest(String id) {
+        return cancelRequest(id);
+    }
+
+    /**
+     * Cancels an existing job and retains its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean cancelRequest(String id) {
         return deleteRequest(id, CreateSchemaDeleteParameters.builder().build());
+    }
+
+    /**
+     * Cancels a job and permanently removes its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean deleteRequestPermanently(String id) {
+        return deleteRequest(id, CreateSchemaDeleteParameters.builder().hardDelete(true).build());
     }
 
     /**
@@ -415,26 +450,34 @@ public class CreateSchemaService extends ScopedService {
     private CreateSchemaResult createSchemaAndFetch(String requestId, String absolutePath, CreateSchemaParameters parameters)
         throws CreateSchemaException {
         requireNonNull(requestId, "requestId cannot be null");
+        requireNonNull(absolutePath, "absolutePath cannot be null");
 
+        boolean removeUploadedFile = nonNull(parameters) && parameters.isRemoveUploadedFile();
+        var reference = resolveDocumentReference(parameters);
+        var sourcePath = removeUploadedFile ? reference.resolveFilePath(absolutePath) : reference.resolvePath(absolutePath);
+        if (removeUploadedFile && reference instanceof CosReference)
+            requireCosUrl();
         // Keep the COS object if starting or polling the job did not yield a terminal result.
-        var createSchemaResponse = startCreateSchema(requestId, absolutePath, parameters, true);
+        var createSchemaResponse = startCreateSchema(requestId, sourcePath, parameters, true);
         try {
             return getCreateSchemaResult(createSchemaResponse);
 
         } finally {
 
-            if (nonNull(parameters) && parameters.isRemoveUploadedFile()) {
-
-                var reference = requireNonNullElse(parameters.documentReference(), documentReference);
-
+            if (removeUploadedFile) {
                 try {
-                    client.deleteFileAsync(DeleteFileRequest.of(requestId, reference.bucket(), absolutePath))
-                        .exceptionally(error -> {
-                            logger.warn("Failed to delete uploaded file {}", absolutePath, error);
-                            return false;
-                        });
+                    if (reference instanceof CosReference cosReference) {
+                        client.deleteFileAsync(DeleteFileRequest.of(requestId, cosReference.bucket(), sourcePath))
+                            .exceptionally(error -> {
+                                logger.warn("Failed to delete uploaded file {}", sourcePath, error);
+                                return false;
+                            });
+                    } else {
+                        var scope = resolveProjectSpace(parameters);
+                        containerStorage.get(scope.projectId(), scope.spaceId()).deleteFileAsync(requestId, sourcePath);
+                    }
                 } catch (Exception e) {
-                    logger.warn("Failed to delete uploaded file {}", absolutePath, e);
+                    logger.warn("Failed to delete uploaded file {}", sourcePath, e);
                 }
             }
         }
@@ -443,26 +486,34 @@ public class CreateSchemaService extends ScopedService {
     //
     // Uploads an inputstream to the Cloud Object Storage.
     //
-    private void upload(String requestId, InputStream is, String fileName, CreateSchemaParameters parameters, boolean waitForCompletion) {
+    private boolean upload(String requestId, InputStream is, String fileName, CreateSchemaParameters parameters, boolean waitForCompletion) {
         requireNonNull(requestId, "requestId value cannot be null");
         requireNonNull(is, "is value cannot be null");
         requireNonNull(fileName, "fileName value cannot be null");
 
-        boolean removeUploadedFile = false;
-        CosReference documentReference = this.documentReference;
-
-        if (nonNull(parameters)) {
-            removeUploadedFile = parameters.isRemoveUploadedFile();
-            documentReference = requireNonNullElse(parameters.documentReference(), this.documentReference);
-        }
+        boolean removeUploadedFile = nonNull(parameters) && parameters.isRemoveUploadedFile();
+        var documentReference = resolveDocumentReference(parameters);
 
         if (!waitForCompletion && removeUploadedFile)
             throw new IllegalArgumentException(
                 "The asynchronous version of startCreateSchema doesn't allow the use of the \"removeUploadedFile\" parameter");
 
+        var sourcePath = documentReference.resolveFilePath(fileName);
+        if (documentReference instanceof CosReference cosReference) {
+            requireCosUrl();
+            return client.uploadFile(UploadRequest.of(requestId, cosReference.bucket(), is, sourcePath));
+        }
+        var scope = resolveProjectSpace(parameters);
+        return containerStorage.get(scope.projectId(), scope.spaceId()).upload(requestId, is, sourcePath);
+    }
 
-        var request = UploadRequest.of(requestId, documentReference.bucket(), is, fileName);
-        client.uploadFile(request);
+    private DocumentReference resolveDocumentReference(CreateSchemaParameters parameters) {
+        return requireNonNullElse(parameters == null ? null : parameters.documentReference(), documentReference);
+    }
+
+    private void requireCosUrl() {
+        if (cosUrl.isBlank())
+            throw new IllegalStateException("Set cosUrl(String) on the service builder to access files in a CosReference.");
     }
 
     //
@@ -476,7 +527,7 @@ public class CreateSchemaService extends ScopedService {
         String projectId = null;
         String spaceId = null;
         boolean removeUploadedFile = false;
-        CosReference documentReference = this.documentReference;
+        var documentReference = resolveDocumentReference(parameters);
         Parameters params = null;
         Duration timeout = this.timeout;
         String transactionId = null;
@@ -485,7 +536,6 @@ public class CreateSchemaService extends ScopedService {
             removeUploadedFile = parameters.isRemoveUploadedFile();
             projectId = parameters.projectId();
             spaceId = parameters.spaceId();
-            documentReference = requireNonNullElse(parameters.documentReference(), this.documentReference);
             params = parameters.toParameters();
             timeout = requireNonNullElse(parameters.timeout(), timeout);
             transactionId = parameters.transactionId();
@@ -638,7 +688,9 @@ public class CreateSchemaService extends ScopedService {
     public final static class Builder extends ScopedService.Builder<Builder> {
         private String cosUrl;
         private Authenticator cosAuthenticator;
-        private CosReference documentReference;
+        private DocumentReference documentReference;
+        private ProjectService projectService;
+        private String platformUrl;
 
         private Builder() {}
 
@@ -681,7 +733,36 @@ public class CreateSchemaService extends ScopedService {
          * @param documentReference Reference to the Cloud Object Storage.
          */
         public Builder documentReference(CosReference documentReference) {
+            return documentReference((DocumentReference) documentReference);
+        }
+
+        /**
+         * Sets the COS connection or managed container where the input documents are stored.
+         *
+         * @param documentReference the input document location
+         */
+        public Builder documentReference(DocumentReference documentReference) {
             this.documentReference = documentReference;
+            return this;
+        }
+
+        /**
+         * Sets the service used to look up project container storage for a custom ML endpoint.
+         *
+         * @param projectService the project metadata service
+         */
+        public Builder projectService(ProjectService projectService) {
+            this.projectService = projectService;
+            return this;
+        }
+
+        /**
+         * Sets the data platform base URL used to look up project and space container storage for a custom ML endpoint.
+         *
+         * @param platformUrl platform API URL without an API path
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
             return this;
         }
 

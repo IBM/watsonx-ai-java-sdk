@@ -66,6 +66,29 @@ public class ProjectService extends WatsonxService {
     }
 
     /**
+     * Retrieves a project by ID. A missing project raises a service error with HTTP status 404.
+     *
+     * @param projectId the project UUID
+     * @return the project details
+     */
+    public Project getProject(String projectId) {
+        return getProject(projectId, null);
+    }
+
+    /**
+     * Retrieves a project and requests the specified sections of its metadata.
+     *
+     * @param projectId the project UUID
+     * @param include the comma-separated metadata sections requested from the server, or {@code null}
+     * @return the project details
+     * @throws UnsupportedOperationException if the configured REST provider does not support requesting specific sections
+     */
+    public Project getProject(String projectId, String include) {
+        requireNonNull(projectId, "projectId must be provided");
+        return client.getProject(projectId, include);
+    }
+
+    /**
      * Returns a new {@link Builder} instance.
      *
      * @return A new {@link Builder}.

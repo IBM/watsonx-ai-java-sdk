@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.function.Supplier;
 import com.ibm.watsonx.ai.WatsonxRestClient;
+import com.ibm.watsonx.ai.core.exception.WatsonxException;
 
 /**
  * Abstraction of a REST client for interacting with the IBM watsonx Platform Projects API.
@@ -25,6 +26,19 @@ public abstract class ProjectRestClient extends WatsonxRestClient {
      * @return an {@link Optional} containing the {@link Project} if found, or {@link Optional#empty()} if not found
      */
     public abstract Optional<Project> findProject(String projectId);
+
+    /**
+     * Retrieves a project, propagating a service error if it is missing.
+     *
+     * @param projectId the project UUID
+     * @param include the comma-separated sections to include, or {@code null}
+     * @return the project details
+     */
+    public Project getProject(String projectId, String include) {
+        if (include != null && !include.isBlank())
+            throw new UnsupportedOperationException("This project client does not support the include parameter");
+        return findProject(projectId).orElseThrow(() -> new WatsonxException(404));
+    }
 
     /**
      * Creates a new {@link Builder} using the first available {@link ProjectRestClientBuilderFactory} discovered via {@link ServiceLoader}.

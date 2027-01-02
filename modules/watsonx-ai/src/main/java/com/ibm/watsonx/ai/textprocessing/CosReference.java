@@ -27,6 +27,13 @@ public record CosReference(String connection, String bucket) implements Document
         );
     }
 
+    /**
+     * Creates a reference to a bucket accessed through a COS connection.
+     *
+     * @param connection the identifier of the COS connection
+     * @param bucket the name of the COS bucket
+     * @return the COS reference
+     */
     public static CosReference of(String connection, String bucket) {
         return new CosReference(connection, bucket);
     }

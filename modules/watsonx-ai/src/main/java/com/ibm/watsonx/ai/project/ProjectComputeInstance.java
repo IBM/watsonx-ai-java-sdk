@@ -21,4 +21,9 @@ public record ProjectComputeInstance(String name, String guid, String type, Stri
     public ProjectComputeInstance {
         credentials = copyMap(credentials);
     }
+
+    @Override
+    public String toString() {
+        return "ProjectComputeInstance [name=" + name + ", guid=" + guid + ", type=" + type + ", crn=" + crn + ", credentials=***]";
+    }
 }

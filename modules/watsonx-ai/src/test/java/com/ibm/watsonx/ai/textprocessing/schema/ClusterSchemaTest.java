@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.textprocessing.schema;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -403,6 +404,21 @@ public class ClusterSchemaTest extends AbstractWatsonxTest {
 
         p = ClusterSchemaDeleteParameters.builder().spaceId("new-space-id").build();
         assertTrue(clusterSchemaService.deleteRequest("id", p));
+    }
+
+    @Test
+    void should_distinguish_cancel_from_permanent_deletion_for_cluster_schema() {
+
+        watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/schemas/cluster/id"))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertTrue(clusterSchemaService.cancelRequest("id"));
+        assertTrue(clusterSchemaService.deleteRequestPermanently("id"));
+
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/cluster/id"))
+            .withQueryParam("hard_delete", absent()));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/cluster/id"))
+            .withQueryParam("hard_delete", equalTo("true")));
     }
 
     @Test

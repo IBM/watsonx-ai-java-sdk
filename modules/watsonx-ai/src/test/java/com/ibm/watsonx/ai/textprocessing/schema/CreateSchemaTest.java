@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.textprocessing.schema;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -58,6 +59,7 @@ import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.exception.model.WatsonxError;
+import com.ibm.watsonx.ai.textprocessing.ContainerReference;
 import com.ibm.watsonx.ai.textprocessing.CosDataConnection;
 import com.ibm.watsonx.ai.textprocessing.CosDataLocation;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
@@ -114,6 +116,74 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
             .authenticator(mockAuthenticator)
             .projectId("project-id")
             .documentReference(CosReference.of("connection_id", "my-bucket"));
+    }
+
+    @Test
+    void should_start_create_schema_for_an_existing_container_document_without_a_cos_url() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+        watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/schemas/create"))
+            .withRequestBody(equalToJson("""
+                {"space_id": "my-space", "document_reference": {
+                    "type": "container", "location": {"path": "reports/report.pdf"}
+                }, "parameters": {"ocr_mode": "disabled"}}
+                """))
+            .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"metadata": {"id": "job-id"}, "entity": {"results": {"status": "submitted"}}}
+                    """)));
+        var service = CreateSchemaService.builder()
+            .baseUrl("http://localhost:" + watsonxServer.getPort())
+            .spaceId("my-space")
+            .authenticator(mockAuthenticator)
+            .documentReference(ContainerReference.of())
+            .build();
+
+        assertEquals("job-id", service.startCreateSchema("reports/report.pdf").metadata().id());
+    }
+
+    @Test
+    void should_upload_process_and_delete_the_fixed_path_for_a_space_container() throws Exception {
+        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+        var platformUrl = "http://localhost:" + watsonxServer.getPort();
+        var cosUrl = "http://localhost:" + cosServer.getPort();
+        watsonxServer.stubFor(get(urlEqualTo("/v2/spaces/my-space?include=everything"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"entity": {"storage": {"type": "bmcos_object_storage", "properties": {
+                    "endpoint_url": "%s", "bucket_name": "space-bucket"
+                }}}}
+                """.formatted(cosUrl))));
+        watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/schemas/create"))
+            .withRequestBody(equalToJson("""
+                {"space_id": "my-space", "document_reference": {
+                    "type": "container", "location": {"path": "fixed/report.pdf"}
+                }, "parameters": {"ocr_mode": "disabled"}}
+                """))
+            .willReturn(aResponse().withStatus(201).withBody("""
+                {"metadata": {"id": "job-id"}, "entity": {"results": {"status": "completed"}}}
+                """)));
+        var fixedObject = "/space-bucket/fixed/report.pdf";
+        var otherObject = "/space-bucket/caller.pdf";
+        cosServer.stubFor(put(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(200)));
+        cosServer.stubFor(delete(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(204)));
+        var service = CreateSchemaService.builder()
+            .baseUrl(platformUrl)
+            .platformUrl(platformUrl)
+            .spaceId("my-space")
+            .authenticator(mockAuthenticator)
+            .documentReference(ContainerReference.of())
+            .build();
+        var parameters = CreateSchemaParameters.builder()
+            .documentReference(ContainerReference.of("fixed/report.pdf"))
+            .removeUploadedFile(true)
+            .build();
+
+        var result = service.uploadCreateSchemaAndFetch(new ByteArrayInputStream(new byte[] { 1 }), "caller.pdf", parameters);
+
+        assertEquals("completed", result.status());
+        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo(fixedObject)), 1);
+        cosServer.verify(1, putRequestedFor(urlEqualTo(fixedObject)));
+        cosServer.verify(0, putRequestedFor(urlEqualTo(otherObject)));
+        cosServer.verify(0, deleteRequestedFor(urlEqualTo(otherObject)));
     }
 
     @Test
@@ -489,6 +559,21 @@ public class CreateSchemaTest extends AbstractWatsonxTest {
             .build();
 
         assertTrue(createSchemaService.deleteRequest("id", parameters));
+    }
+
+    @Test
+    void should_distinguish_cancel_from_permanent_deletion_for_create_schema() {
+
+        watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/schemas/create/id"))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertTrue(createSchemaService.cancelRequest("id"));
+        assertTrue(createSchemaService.deleteRequestPermanently("id"));
+
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create/id"))
+            .withQueryParam("hard_delete", absent()));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/schemas/create/id"))
+            .withQueryParam("hard_delete", equalTo("true")));
     }
 
     @Test

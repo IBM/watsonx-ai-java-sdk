@@ -5,8 +5,11 @@
 package com.ibm.watsonx.ai.textprocessing.storage;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 
 /**
@@ -53,6 +56,27 @@ public interface StorageOperations {
      * @return {@code true} if the upload succeeded
      */
     boolean upload(String requestId, File file);
+
+    /**
+     * Uploads a local file under the specified object key.
+     *
+     * @param requestId a tracking ID used to correlate log entries for this request
+     * @param file the local file to upload
+     * @param objectName the key in the storage backend
+     * @return true if the upload succeeded
+     * @throws FileNotFoundException if the local file cannot be opened
+     */
+    default boolean upload(String requestId, File file, String objectName) throws FileNotFoundException {
+        if (file.getName().equals(objectName))
+            return upload(requestId, file);
+        try (var input = new FileInputStream(file)) {
+            return upload(requestId, input, objectName);
+        } catch (FileNotFoundException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     /**
      * Uploads a file from an {@link InputStream} and returns an identifier for the stored file, or {@code null} if the backend does not assign one.

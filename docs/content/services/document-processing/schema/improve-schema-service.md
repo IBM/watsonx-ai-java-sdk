@@ -152,19 +152,14 @@ System.out.println(result.schema().additionalPromptInstructions());
 
 Delete an improvement job if needed:
 
+`cancelRequest(id)` cancels a schema improvement job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
+
 ```java
-ImproveSchemaResponse response = service.startImproveSchema(existingSchema);
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    ImproveSchemaDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. The overload with delete parameters supports per-call scope overrides.
 
 > Deleting a non-existent ID returns `false`.
 

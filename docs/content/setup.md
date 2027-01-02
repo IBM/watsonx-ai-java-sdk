@@ -22,7 +22,7 @@ This page maps every value used in the samples to the resource behind it and lin
 | The project where inference runs (`WATSONX_PROJECT_ID`) | [Find your Project ID](#3-create-a-project--find-the-project-id) |
 | A deployment space - alternative to a project (`WATSONX_SPACE_ID`) | [Create a deployment space](#4-create-a-deployment-space-optional) |
 | An asset deployed to a space (`WATSONX_DEPLOYMENT_ID`) | [Deploy an asset](#5-deploy-an-asset-optional) |
-| A Cloud Object Storage connection and bucket (`CONNECTION_ID` + `BUCKET_NAME`) | [Set up Cloud Object Storage](#6-set-up-cloud-object-storage-cos) |
+| Document storage (`ContainerReference` or `CosReference`) | [Choose document storage](#6-set-up-cloud-object-storage-cos) |
 | Gateway component + provider secrets configured by an admin | [Set up Model Gateway](#7-set-up-model-gateway-optional) |
 | The regional watsonx.ai endpoint (`baseUrl` / `CloudRegion`) | [Choose your region](#8-choose-your-region-base-url) |
 | The foundation model to call (`modelId`) | [Browse foundation models](#9-browse-foundation-models) |
@@ -30,7 +30,7 @@ This page maps every value used in the samples to the resource behind it and lin
 Not every service needs every value:
 
 - **`WATSONX_API_KEY` + `WATSONX_PROJECT_ID` (or `WATSONX_SPACE_ID`) + `baseUrl` + `modelId`** - required by most services: [Chat](services/chat-service/), [Embedding](services/embedding-service/), [Rerank](services/rerank-service/), [Tokenization](services/tokenization-service/), [Detection](services/detection-service/).
-- **`CONNECTION_ID` + `BUCKET_NAME`**: required only by [Text Extraction](services/document-processing/text-extraction-service/), [Text Classification](services/document-processing/text-classification-service/), and [Batch](services/batch-service/). Text Extraction and Text Classification do not need them when documents live in the default container of the project (`ContainerReference`).
+- **Text Extraction and Text Classification** can use the default project or space container with `ContainerReference`. Supply `CONNECTION_ID`, `BUCKET_NAME`, and `cosUrl` when you configure an explicit COS connection.
 - **`WATSONX_DEPLOYMENT_ID`** - required only by the [Deployment Service](services/deployment-service/).
 - **Model Gateway** - requires a one-time admin setup. No extra values are needed in your code beyond the standard `WATSONX_API_KEY`.
 
@@ -81,12 +81,48 @@ The [Deployment Service](services/deployment-service/) targets a `WATSONX_DEPLOY
 
 ---
 
-## 6. Set up Cloud Object Storage (COS)
+## 6. Choose storage for document processing {/* #6-set-up-cloud-object-storage-cos */}
 
-The [Text Extraction](services/document-processing/text-extraction-service/), [Text Classification](services/document-processing/text-classification-service/), and [Batch](services/batch-service/) services read and write documents in IBM Cloud Object Storage. Two steps are involved:
+Text Extraction and Text Classification can use the storage already associated with a watsonx.ai project or deployment space (`ContainerReference`), or a Cloud Object Storage bucket accessed through a connection asset (`CosReference`).
 
-1. **Provision COS and create a bucket** - this gives you the `BUCKET_NAME` and the `cosUrl` (the regional S3 endpoint, e.g. `https://s3.us-south.cloud-object-storage.appdomain.cloud`).
-2. **Create a connection asset** in your project or space - this yields the `CONNECTION_ID` the SDK uses to reference the bucket.
+### Default project or space container
+
+Configure your watsonx.ai credentials, ML endpoint, and `projectId(...)` or `spaceId(...)`. Set `documentReference(ContainerReference.of())` for both services. For Text Extraction, also set `resultReference(ContainerReference.of())` to write the extracted text to the same container. With the default container configuration, you can omit the COS connection ID, bucket name, and `cosUrl(...)`.
+
+```java
+var extraction = TextExtractionService.builder()
+    .baseUrl(CloudRegion.DALLAS)
+    .apiKey(WATSONX_API_KEY)
+    .projectId(WATSONX_PROJECT_ID)
+    .documentReference(ContainerReference.of())
+    .resultReference(ContainerReference.of())
+    .build();
+
+var classification = TextClassificationService.builder()
+    .baseUrl(CloudRegion.DALLAS)
+    .apiKey(WATSONX_API_KEY)
+    .projectId(WATSONX_PROJECT_ID)
+    .documentReference(ContainerReference.of())
+    .build();
+
+String text = extraction.extractAndFetch("invoices/invoice.pdf");
+var result = classification.classifyAndFetch("invoices/invoice.pdf");
+```
+
+With `ContainerReference.of()`, you pass the path of an existing file to the service method. Use `ContainerReference.of(path)` to set a fixed path. For a local file, `uploadExtractAndFetch(File)` and `uploadClassifyAndFetch(File)` upload and process it in one call. To use a deployment space backed by IBM Cloud Object Storage, replace `projectId(WATSONX_PROJECT_ID)` with `spaceId(WATSONX_SPACE_ID)`.
+
+watsonx.ai resolves the container path when it runs the job. When the SDK accesses a COS-backed container directly, it looks up the bucket and endpoint in the project or space metadata. This applies to uploads, downloads (including `extractAndFetch`), and deletions. The SDK uses the watsonx.ai authenticator by default. Set `cosAuthenticator(...)` if the bucket requires separate credentials.
+
+The SDK derives the data platform URL from a recognized IBM Cloud ML endpoint, such as `CloudRegion.DALLAS`. With a custom ML endpoint, set `platformUrl(...)` to the data platform base URL. For a project, you can also supply a `ProjectService` via `projectService(...)`. For a deployment space, `cosUrl(...)` can override the COS endpoint while the SDK still resolves the bucket from the space metadata.
+
+- [Text Extraction container configuration](services/document-processing/text-extraction-service/#using-container-references)
+- [Text Classification container configuration](services/document-processing/text-classification-service/#using-container-references)
+
+### Explicit Cloud Object Storage connection
+
+1. **Choose or create a COS bucket.** Record its `BUCKET_NAME` and the regional S3 endpoint for `cosUrl`, such as `https://s3.us-south.cloud-object-storage.appdomain.cloud`.
+2. **Create a connection asset** in the project or space that will run the job. Use its ID as `CONNECTION_ID`.
+3. **Configure the service.** Set `cosUrl(...)` and use `CosReference.of(CONNECTION_ID, BUCKET_NAME)` as the document reference. For Text Extraction, set the result reference to the COS location that should receive the output.
 
 - [Provisioning Cloud Object Storage and creating buckets](https://cloud.ibm.com/docs/cloud-object-storage?topic=cloud-object-storage-provision)
 - [Creating a Cloud Object Storage connection](https://dataplatform.cloud.ibm.com/docs/content/wsj/manage-data/conn-cos.html?context=wx&audience=wdp)

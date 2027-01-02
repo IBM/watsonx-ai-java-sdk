@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.jsonResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,6 +22,9 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpResponse.BodyHandler;
+import java.util.List;
+import java.util.Map;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
@@ -236,6 +240,34 @@ public class ProjectServiceTest extends AbstractWatsonxTest {
             .build();
 
         assertThrows(WatsonxException.class, () -> service.findProject(PROJECT_ID));
+    }
+
+    @Test
+    void should_retry_http_500_for_project_read_and_forward_include() {
+        String path = "/v2/projects/" + PROJECT_ID;
+        wireMock.stubFor(get(urlPathEqualTo(path)).withQueryParam("include", equalTo("everything,credentials"))
+            .inScenario("transient project read").whenScenarioStateIs(Scenario.STARTED).willSetStateTo("ready")
+            .willReturn(aResponse().withStatus(500)));
+        wireMock.stubFor(get(urlPathEqualTo(path)).withQueryParam("include", equalTo("everything,credentials"))
+            .inScenario("transient project read").whenScenarioStateIs("ready").willReturn(jsonResponse(PROJECT_RESPONSE, 200)));
+
+        var service = ProjectService.builder().baseUrl("http://localhost:%d".formatted(wireMock.getPort())).build();
+        assertEquals(PROJECT_ID, service.getProject(PROJECT_ID, "everything,credentials").guid());
+        assertEquals(404, assertThrows(WatsonxException.class, () -> service.getProject("missing-project")).statusCode());
+    }
+
+    @Test
+    void should_redact_storage_and_compute_credentials_in_project_to_string() {
+        var credential = new ProjectStorageCredential("storage-api-key", "service-id", "storage-access-id", "storage-secret", "crn");
+        var storage = new ProjectStorage("cos", "storage", new ProjectStorageProperties("bucket", "region", "url", Map.of("role", credential)));
+        var compute = new ProjectComputeInstance("compute", "id", "ml", "crn", Map.of("token", "compute-secret"));
+        var project = Project.builder().name("my-project").storage(storage).compute(List.of(compute)).build();
+
+        var text = project.toString();
+        assertTrue(text.contains("my-project"));
+        for (String value : List.of("storage-api-key", "storage-access-id", "storage-secret", "compute-secret"))
+            assertFalse(text.contains(value));
+        assertEquals("storage-secret", project.storage().properties().credentials().get("role").secretAccessKey());
     }
 
     @Test

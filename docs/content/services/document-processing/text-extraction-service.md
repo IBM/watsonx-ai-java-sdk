@@ -5,7 +5,7 @@ title: Text Extraction Service
 
 # Text Extraction Service
 
-The `TextExtractionService` provides functionality to extract text from documents using **IBM watsonx.ai**. It converts business documents into simpler formats (`Markdown`, `JSON`, `HTML`, `plain text`) suitable for AI pipelines, and can optionally extract structured key-value pair data from documents.
+The `TextExtractionService` provides functionality to extract text from documents using **IBM watsonx.ai**. It converts business documents into simpler formats (plain text, Markdown, JSON, HTML and table JSON) suitable for AI pipelines, and can optionally extract structured key-value pair data from documents.
 
 Documents can be provided via **IBM Cloud Object Storage** (using a `CosReference`) or from the **default container** managed by your watsonx.ai deployment (using a `ContainerReference`).
 
@@ -35,11 +35,13 @@ System.out.println(text);
 
 ---
 
+This service uses the current Text Extraction API format. watsonx.ai Software 5.1 and earlier use the legacy format.
+
 ## Overview
 
 The `TextExtractionService` enables you to:
 
-- Extract text from documents into `Markdown`, `JSON`, `HTML`, or `plain text` formats.
+- Extract text from documents into plain text, Markdown, JSON, HTML, or table JSON.
 - Upload local files or input streams directly to COS before extraction.
 - Run extraction synchronously or asynchronously.
 - Extract structured key-value pair data with pre-defined or custom schemas.
@@ -66,36 +68,33 @@ TextExtractionService service = TextExtractionService.builder()
 
 ### Using Container References
 
-When documents are already stored in the default container created by your watsonx.ai deployment, use `ContainerReference` instead of `CosReference`. No COS URL or credentials are required.
+Use `ContainerReference` for documents in the default container of a project or deployment space. The `startExtraction` request itself needs no separate COS URL or credentials.
 
-`ContainerReference.container()` is a path-free marker. The file path is supplied at call time as the first argument of `startExtraction` or `extractAndFetch`. This is the recommended approach when the service is configured once and used across multiple files.
+With `ContainerReference.of()`, the path comes from the method argument. A fixed input such as `ContainerReference.of("invoices/report.pdf")` takes precedence for the job, uploads, source cleanup, and the default output filename. For uploads or automatic source cleanup, use a fixed path that names a file.
 
 ```java
 TextExtractionService service = TextExtractionService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
-    .documentReference(ContainerReference.container())
-    .resultReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
+    .resultReference(ContainerReference.of())
     .build();
 
-// The path passed here becomes the container path for both document and output
+// The output path is derived from this document path
 TextExtractionResponse response = service.startExtraction("invoices/q1-invoice.pdf");
 
 // Fetch result and retrieve the extracted text
 String text = service.extractAndFetch("invoices/q1-invoice.pdf");
 ```
 
-When using `ContainerReference`, upload methods (`uploadFile`, `uploadAndStartExtraction`, `uploadExtractAndFetch`) upload the file directly to the **project's default COS bucket** (resolved automatically from the project metadata). The platform then reads the file from that bucket during extraction.
+With `ContainerReference`, `uploadFile`, `uploadAndStartExtraction`, and `uploadExtractAndFetch` upload directly to the default COS bucket of the project or deployment space. The extraction service reads the file from that bucket.
 
 Per-call overrides work across types. A service built with `CosReference` defaults can use a `ContainerReference` for an individual call by setting it in `TextExtractionParameters`, and vice versa.
 
 #### COS access when using ContainerReference
 
-When a `ContainerReference` is configured as the default, direct COS operations (upload, read, delete, and per-call `CosReference` overrides via parameters) require the service to know the project's default COS bucket and endpoint URL. These are resolved automatically from the project metadata:
-
-- **Standard cloud regions**: if `baseUrl(CloudRegion)` was used, the service calls the Projects API automatically on first use. No extra configuration is required.
-- **Custom or on-premises deployments**: if a plain URL string was passed to `baseUrl(...)`, the service cannot derive the Projects API endpoint automatically. Pass an explicit `ProjectService` instance:
+For direct uploads, reads and deletes with `ContainerReference`, the SDK looks up the bucket and endpoint in the project or space metadata. A known IBM Cloud ML endpoint supplies the data platform URL automatically. For a custom ML endpoint, set `platformUrl` to the data platform base URL. For project-scoped operations, a `ProjectService` can supply the project metadata.
 
 ```java
 ProjectService projectService = ProjectService.builder()
@@ -107,13 +106,13 @@ TextExtractionService service = TextExtractionService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl("https://ml.your-deployment.example.com")
-    .documentReference(ContainerReference.container())
-    .resultReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
+    .resultReference(ContainerReference.of())
     .projectService(projectService)
     .build();
 ```
 
-The resolved endpoint URL and bucket are cached per Project ID after the first lookup for that project. When only `spaceId` is configured (no `projectId`), lazy COS resolution is not supported. Set `cosUrl` explicitly in that case.
+The SDK caches the bucket and endpoint per project or space. For a space backed by IBM Cloud Object Storage, `cosUrl` can override the endpoint returned in the space metadata. A `CosReference`, including a per-call override, supplies the bucket explicitly and requires `cosUrl`.
 
 ### Using a Separate COS Authenticator
 
@@ -141,8 +140,9 @@ TextExtractionService service = TextExtractionService.builder()
 | `projectId` | String | Conditional | Project ID where extraction will be performed |
 | `spaceId` | String | Conditional | Space ID (alternative to `projectId`) |
 | `baseUrl` | String/CloudRegion | Yes | watsonx.ai service base URL |
-| `cosUrl` | String/CosUrl | Conditional | Cloud Object Storage base URL. Required when `documentReference` is a `CosReference`. Not required for `ContainerReference`, unless only `spaceId` is set (no `projectId`) |
+| `cosUrl` | String/CosUrl | Conditional | COS endpoint required when a document or result reference in extraction is a `CosReference`. Optional endpoint override for an IBM Cloud space container |
 | `projectService` | ProjectService | No | Explicit `ProjectService` for resolving the default COS bucket when using `ContainerReference` with a non-standard base URL. Auto-resolved from `CloudRegion` otherwise |
+| `platformUrl` | String | Conditional | Data platform base URL for project or space metadata when the ML URL does not map to a known `CloudRegion`. A `ProjectService` can be used for project metadata |
 | `documentReference` | DocumentReference | Yes | Input document location: a `CosReference` (connection ID + bucket) or `ContainerReference` (container path) |
 | `resultReference` | DocumentReference | Yes | Output location: a `CosReference` (connection ID + bucket) or `ContainerReference` (container path) |
 | `timeout` | Duration | No | Request timeout (default: 60 seconds) |
@@ -160,7 +160,7 @@ TextExtractionService service = TextExtractionService.builder()
 
 ### Synchronous Extraction
 
-`uploadExtractAndFetch` uploads a document, runs extraction, and returns the text content in one call. If no output format is specified, it defaults to `Markdown`.
+`uploadExtractAndFetch` uploads a document, runs extraction, and returns the text content in one call. If no output format is specified, it defaults to plain text.
 
 **From a local file:**
 
@@ -202,18 +202,18 @@ original file directly, so keep it available and unchanged until the upload fini
 String text = service.extractAndFetch("path/to/cosFile.pdf");
 ```
 
-**From a file already in the container**: use `extractAndFetch` with a container-configured service. The extracted content is retrieved automatically from the project's default COS bucket:
+Use `extractAndFetch` to process a file already in the container and read the result from the configured project or space bucket.
 
 ```java
 TextExtractionService service = TextExtractionService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
-    .documentReference(ContainerReference.container())
-    .resultReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
+    .resultReference(ContainerReference.of())
     .build();
 
-// Runs extraction and retrieves the result from the project's default COS bucket
+// Runs extraction and retrieves the result from the container's default COS bucket
 String text = service.extractAndFetch("invoices/q1-invoice.pdf");
 ```
 
@@ -287,15 +287,15 @@ String json      = service.readFile(OUTPUT_BUCKET_NAME, "output/assembly.json");
 String html      = service.readFile(OUTPUT_BUCKET_NAME, "output/assembly.html");
 ```
 
-**Container-backed service** (reads results from the project's default COS bucket):
+**Container-backed service** (reads results from the configured project or space bucket)
 
 ```java
 TextExtractionService service = TextExtractionService.builder()
     .apiKey(WATSONX_API_KEY)
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
-    .documentReference(ContainerReference.container())
-    .resultReference(ContainerReference.container())
+    .documentReference(ContainerReference.of())
+    .resultReference(ContainerReference.of())
     .build();
 
 var parameters = TextExtractionParameters.builder()
@@ -328,20 +328,14 @@ String text = service.uploadExtractAndFetch(new File("path/to/image.png"), param
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove an extraction job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels an extraction job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-TextExtractionResponse response = service.uploadAndStartExtraction(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    TextExtractionDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted); // → true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. Use the overload with delete parameters and `hardDelete(true)` to permanently delete a job with a per-call scope override.
 
 ---
 
@@ -357,6 +351,7 @@ The output file name is derived from the input file name. When requesting a **si
 | `Type.HTML` | `<input_name>.html` |
 | `Type.PLAIN_TEXT` | `<input_name>.txt` |
 | `Type.JSON` | `<input_name>.json` |
+| `Type.TABLES_JSON` | `<input_name>.json` |
 | `Type.PAGE_IMAGES` | `page_images/<page>.png` |
 
 When requesting **multiple outputs**, set `outputFileName` to a directory path ending with `/`. All output files are written into that directory using their default names. For example, with `outputFileName("results/")` and outputs `PLAIN_TEXT`, `JSON`, `HTML`:
@@ -371,14 +366,17 @@ results/page_images/*.png                (if PAGE_IMAGES is requested)
 
 If `outputFileName` is not set for a single-output extraction, the output file is written to the root of the `resultReference` location.
 
+A fixed result reference takes precedence over `outputFileName`. A fixed path ending in `/` is passed as a directory. `extractAndFetch` reads the output path returned by the server. The explicit `readFile` and `deleteFile` methods use the object key you pass. Automatic cleanup requires distinct input and output files when both references identify the same storage location.
+
 ### Output Types
 
 | Value | API String | Description |
 |-------|------------|-------------|
 | `Type.JSON` | `assembly` | Full structured JSON output including KVP data. Required for key-value pair results |
-| `Type.MD` | `md` | Markdown (default) |
+| `Type.MD` | `md` | Markdown |
 | `Type.HTML` | `html` | HTML |
-| `Type.PLAIN_TEXT` | `plain_text` | Plain text |
+| `Type.PLAIN_TEXT` | `plain_text` | Plain text (default) |
+| `Type.TABLES_JSON` | `tables_json` | Extracted tables in JSON |
 | `Type.PAGE_IMAGES` | `page_images` | Individual page images. Cannot be used with `uploadExtractAndFetch` |
 
 ### Embedded Images
@@ -485,7 +483,7 @@ Supported keys for `taskModelNameOverride`: `classification_exact`, `extraction`
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `requestedOutputs` | Type | Output format(s) to generate. Defaults to `MD` if not set |
+| `requestedOutputs` | Type | Output format(s) to generate. Defaults to `PLAIN_TEXT` if not set |
 | `mode` | Mode | Processing quality: `STANDARD` (faster) or `HIGH_QUALITY` (preserves all data structures, slower) |
 | `ocrMode` | OcrMode | OCR mode: `DISABLED`, `ENABLED`, `FORCED`, or `AUTO` (service decides) |
 | `autoRotationCorrection` | Boolean | Automatically correct document rotation before OCR |
@@ -494,7 +492,8 @@ Supported keys for `taskModelNameOverride`: `classification_exact`, `extraction`
 | `semanticConfig` | TextExtractionSemanticConfig | Semantic configuration for schema-based KVP extraction |
 | `createEmbeddedImages` | EmbeddedImageMode | How images embedded in the document are handled in output |
 | `outputDpi` | Integer | DPI for extracted page images |
-| `outputTokens` | Boolean | Include token bounding boxes in the output |
+| `outputTokens` | Boolean | Include tokens in the output |
+| `outputTokensAndBbox` | Boolean | Include tokens and their bounding boxes in the output |
 | `outputFileName` | String | Name or directory prefix for the output file in COS |
 | `removeUploadedFile` | Boolean | Delete the input file from COS after extraction (synchronous only) |
 | `removeOutputFile` | Boolean | Delete the output file from COS after reading (synchronous only) |

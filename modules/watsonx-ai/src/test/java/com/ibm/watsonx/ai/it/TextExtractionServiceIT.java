@@ -120,7 +120,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
             assertNotNull(response.metadata().modifiedAt());
             assertNotNull(response.metadata().projectId());
 
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
@@ -135,10 +135,10 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             var text = textExtractionService.uploadExtractAndFetch(file, parameters);
             assertTrue(text.contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")).contains("PDF TEST"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")).contains("PDF TEST"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
 
             parameters = TextExtractionParameters.builder()
@@ -152,7 +152,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
@@ -191,10 +191,10 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             var text = textExtractionService.uploadExtractAndFetch(inputstream, filename);
             assertTrue(text.contains("PDF TEST"));
-            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")).contains("PDF TEST"));
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")).contains("PDF TEST"));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
 
             parameters = TextExtractionParameters.builder()
@@ -209,7 +209,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
@@ -235,7 +235,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
             }
 
             assertEquals("completed", status);
-            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(RESULTS_REFERENCE_BUCKET, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(DOCUMENT_REFERENCE_BUCKET, objectName("test.pdf")));
         }
 
@@ -306,8 +306,8 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
             .baseUrl(URL)
             .apiKey(API_KEY)
             .projectId(PROJECT_ID)
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .logRequests(true)
             .logResponses(true)
             .timeout(Duration.ofMinutes(5))
@@ -343,7 +343,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
             assertNotNull(response.entity().results().numberPagesProcessed());
             assertNotNull(response.metadata().modifiedAt());
 
-            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
@@ -363,7 +363,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.pdf")));
         }
 
@@ -384,7 +384,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.txt")));
             assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.pdf")));
         }
 
@@ -411,7 +411,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             assertEquals("completed", status);
 
-            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
@@ -434,7 +434,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             assertEquals("completed", status);
 
-            assertTrue(textExtractionService.deleteFile(null, objectName("test.md")));
+            assertTrue(textExtractionService.deleteFile(null, objectName("test.txt")));
             assertTrue(textExtractionService.deleteFile(null, objectName("test.pdf")));
         }
 
@@ -503,7 +503,7 @@ public class TextExtractionServiceIT extends DocumentFixturesTest {
 
             // Wait for async deletion
             Thread.sleep(1000);
-            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.md")));
+            assertThrows(FileNotFoundException.class, () -> textExtractionService.readFile(null, objectName("test.txt")));
         }
 
         @Test

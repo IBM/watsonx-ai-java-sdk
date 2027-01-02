@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.textprocessing.textextraction;
 
-import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.MD;
 import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.PAGE_IMAGES;
+import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.PLAIN_TEXT;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
@@ -20,10 +20,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.ibm.watsonx.ai.CloudRegion;
 import com.ibm.watsonx.ai.WatsonxService.ScopedService;
-import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.core.auth.Authenticator;
+import com.ibm.watsonx.ai.core.internal.Polling;
 import com.ibm.watsonx.ai.project.ProjectService;
 import com.ibm.watsonx.ai.textprocessing.ContainerReference;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
@@ -34,7 +33,7 @@ import com.ibm.watsonx.ai.textprocessing.ReadFileRequest;
 import com.ibm.watsonx.ai.textprocessing.Status;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageFactory;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageOperations;
-import com.ibm.watsonx.ai.textprocessing.storage.internal.LoadingCache;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.ContainerStorage;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionRestClient.DeleteExtractionRequest;
 import com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionRestClient.FetchExtractionDetailsRequest;
@@ -72,8 +71,7 @@ public class TextExtractionService extends ScopedService {
     private final DocumentReference documentReference;
     private final DocumentReference resultReference;
     private final TextExtractionRestClient client;
-    private final LoadingCache<String, StorageOperations> cosServiceCache = new LoadingCache<>();
-    private final ProjectService lazyProjectService;
+    private final ContainerStorage containerStorage;
     private final Authenticator authenticator;
     private final Authenticator cosAuthenticator;
 
@@ -90,7 +88,8 @@ public class TextExtractionService extends ScopedService {
         resultReference = requireNonNull(builder.resultReference, "resultReference value cannot be null");
         authenticator = builder.authenticator();
         cosAuthenticator = builder.cosAuthenticator;
-        lazyProjectService = builder.projectService;
+        containerStorage = new ContainerStorage(builder.projectService, baseUrl, builder.platformUrl, cosUrl, authenticator, cosAuthenticator,
+            httpClient, timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
         client = TextExtractionRestClient.builder()
             .cosUrl(cosUrl)
             .baseUrl(baseUrl)
@@ -111,8 +110,8 @@ public class TextExtractionService extends ScopedService {
      * Starts the text extraction process for a document that already exists in the configured {@link #documentReference document reference}.
      * <p>
      * The {@code absolutePath} parameter identifies the location of the file <b>inside the document reference</b> (not a local filesystem path). The
-     * extracted text is saved as a new <b>Markdown</b> file in the configured {@link #resultReference result reference}, preserving the original
-     * filename but using the {@code .md} extension. To customize the output behavior, use the overloaded method with
+     * extracted text is saved as a new <b>plain text</b> file in the configured {@link #resultReference result reference}, preserving the original
+     * filename but using the {@code .txt} extension. To customize the output behavior, use the overloaded method with
      * {@link TextExtractionParameters}.
      * <p>
      * If you want to process a <b>local file</b>, use {@link #uploadAndStartExtraction(File)} instead.
@@ -134,8 +133,8 @@ public class TextExtractionService extends ScopedService {
      * Starts the text extraction process for a document that already exists in the configured {@link #documentReference document reference}.
      * <p>
      * The {@code absolutePath} parameter identifies the location of the file <b>inside the document reference</b> (not a local filesystem path). The
-     * extracted text is saved as a new <b>Markdown</b> file in the configured {@link #resultReference result reference}, preserving the original
-     * filename but using the {@code .md} extension.
+     * extracted text is saved as a new <b>plain text</b> file in the configured {@link #resultReference result reference}, preserving the original
+     * filename but using the {@code .txt} extension.
      * <p>
      * If you want to process a <b>local file</b>, use {@link #uploadAndStartExtraction(File, TextExtractionParameters)} instead.
      * <p>
@@ -155,7 +154,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference} and starts the text extraction process. The extracted text
-     * is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by default. To customize the
+     * is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by default. To customize the
      * output behavior, use the overloaded method with {@link TextExtractionParameters}.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(File)} to extract the text immediately.
@@ -172,7 +171,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference} and starts the text extraction process. The extracted text
-     * is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by default.
+     * is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by default.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(File, TextExtractionParameters)} to extract the
      * text immediately.
@@ -199,7 +198,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference} and starts the asynchronous text extraction
-     * process. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
+     * process. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by
      * default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(InputStream, String)} to extract the text
@@ -217,7 +216,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference} and starts the asynchronous text extraction
-     * process. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
+     * process. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by
      * default.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(InputStream, String, TextExtractionParameters)}
@@ -240,8 +239,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Starts the text extraction process for a file that is already present in the configured {@link #documentReference document reference} and
-     * returns the extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the
-     * {@code .md} extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
+     * returns the extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the
+     * {@code .txt} extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param absolutePath The absolute path of the file.
      * @return The text extracted.
@@ -253,8 +252,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Starts the text extraction process for a file that is already present in the configured {@link #documentReference document reference} and
-     * returns the extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the
-     * {@code .md} extension by default.
+     * returns the extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the
+     * {@code .txt} extension by default.
      * <p>
      * <b>Note on {@code removeUploadedFile}:</b> if {@code parameters.removeUploadedFile()} is {@code true}, this method deletes the document at
      * {@code absolutePath} from storage after processing, even though no file was uploaded by this call. Use this option with caution when calling
@@ -270,8 +269,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference}, starts text extraction process and returns the extracted
-     * text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
-     * default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
+     * text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension
+     * by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param file The local file to be uploaded and processed.
      * @return The text extracted.
@@ -284,8 +283,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference}, starts text extraction process and returns the extracted
-     * text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
-     * default.
+     * text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension
+     * by default.
      *
      * @param file The local file to be uploaded and processed.
      * @param parameters The configuration parameters for text extraction.
@@ -308,7 +307,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference}, starts text extraction process and returns the
-     * extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md}
+     * extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt}
      * extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param is The input stream of the file to be uploaded and processed.
@@ -322,7 +321,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference}, starts text extraction process and returns the
-     * extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md}
+     * extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt}
      * extension by default.
      *
      * @param is The input stream of the file to be uploaded and processed.
@@ -441,13 +440,33 @@ public class TextExtractionService extends ScopedService {
     }
 
     /**
-     * Deletes a text extraction request.
+     * Cancels an existing job and retains its metadata. This overload has the same effect as {@link #cancelRequest(String)}.
      *
-     * @param id The unique identifier of the text extraction request to delete.
-     * @return {@code true} if the request was successfully deleted; {@code false} otherwise.
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
      */
     public boolean deleteRequest(String id) {
+        return cancelRequest(id);
+    }
+
+    /**
+     * Cancels an existing job and retains its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean cancelRequest(String id) {
         return deleteRequest(id, TextExtractionDeleteParameters.builder().build());
+    }
+
+    /**
+     * Cancels a job and permanently removes its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean deleteRequestPermanently(String id) {
+        return deleteRequest(id, TextExtractionDeleteParameters.builder().hardDelete(true).build());
     }
 
     /**
@@ -483,7 +502,7 @@ public class TextExtractionService extends ScopedService {
     }
 
     private StorageOperations getOrResolveCosService() {
-        return getOrResolveCosService(this.projectId);
+        return containerStorage.get(projectId, spaceId);
     }
 
     private StorageOperations getOrResolveCosService(CosReference cosRef) {
@@ -491,69 +510,11 @@ public class TextExtractionService extends ScopedService {
             timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
     }
 
-    private StorageOperations getOrResolveCosService(String effectiveProjectId) {
-        if (effectiveProjectId == null)
-            throw new IllegalStateException(
-                "ContainerReference storage requires a projectId - spaceId alone is not supported for container uploads.");
-
-        return cosServiceCache.get(effectiveProjectId, projectId -> {
-            boolean wasInterrupted = Thread.interrupted();
-            try {
-                return resolveCosServiceForProject(projectId);
-            } finally {
-                if (wasInterrupted)
-                    Thread.currentThread().interrupt();
-            }
-        });
+    private StorageOperations resolveContainerStorage(TextExtractionParameters parameters) {
+        var scope = resolveProjectSpace(parameters);
+        return containerStorage.get(scope.projectId(), scope.spaceId());
     }
 
-    private String resolveEffectiveProjectId(TextExtractionParameters parameters) {
-        if (parameters != null && (parameters.projectId() != null || parameters.spaceId() != null))
-            return parameters.projectId();
-        return this.projectId;
-    }
-
-    private StorageOperations resolveCosServiceForProject(String projectId) {
-        ProjectService ps = lazyProjectService;
-
-        if (ps == null) {
-            var region = CloudRegion.fromMlEndpoint(baseUrl).orElseThrow(() -> new IllegalStateException(
-                "ContainerReference storage requires a ProjectService or a known CloudRegion. "
-                    + "Either pass projectService(ProjectService) on the builder, "
-                    + "or use baseUrl(CloudRegion) so the project storage can be resolved automatically."));
-            var psBuilder = ProjectService.builder()
-                .baseUrl(region.wxEndpoint().replace("/wx", ""))
-                .authenticator(authenticator)
-                .httpClient(httpClient)
-                .timeout(timeout)
-                .logRequests(logRequests)
-                .logResponses(logResponses)
-                .verifySsl(verifySsl);
-
-            if (requestLogger != null)
-                psBuilder.logRequests(requestLogger, requestLogLevel);
-
-            if (responseLogger != null)
-                psBuilder.logResponses(responseLogger, responseLogLevel);
-
-            ps = psBuilder.build();
-        }
-
-        var props = ps.findProject(projectId)
-            .orElseThrow(() -> new IllegalStateException("Project not found: " + projectId))
-            .storage().properties();
-
-        var resolvedUrl = props.endpointUrl().endsWith("/")
-            ? props.endpointUrl().substring(0, props.endpointUrl().length() - 1)
-            : props.endpointUrl();
-
-        var resolvedBucket = props.bucketName();
-
-        return StorageFactory.cos(resolvedUrl, resolvedBucket, authenticator, cosAuthenticator, httpClient,
-            timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
-    }
-
-    // Retrieves the results of a text extraction request by its unique identifier.
     private TextExtractionResponse fetchExtractionRequest(String requestId, String id, TextExtractionFetchParameters parameters,
         Duration requestTimeout) {
         requireNonNull(requestId, "The requestId can not be null");
@@ -613,7 +574,9 @@ public class TextExtractionService extends ScopedService {
         requireNonNull(is, "is value cannot be null");
         requireNonNull(fileName, "fileName value cannot be null");
 
-        return resolveUploadStorage(parameters, waitForExtraction).upload(requestId, is, fileName);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var path = effectiveDoc.resolveFilePath(fileName);
+        return resolveUploadStorage(effectiveDoc, parameters, waitForExtraction).upload(requestId, is, path);
     }
 
     private boolean upload(String requestId, File file, TextExtractionParameters parameters, boolean waitForExtraction)
@@ -622,23 +585,24 @@ public class TextExtractionService extends ScopedService {
         requireNonNull(file, "file value cannot be null");
         if (!file.exists() || !file.canRead())
             throw new FileNotFoundException(file.toString());
-        return resolveUploadStorage(parameters, waitForExtraction).upload(requestId, file);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var path = effectiveDoc.resolveFilePath(file.getName());
+        return resolveUploadStorage(effectiveDoc, parameters, waitForExtraction).upload(requestId, file, path);
     }
 
-    private StorageOperations resolveUploadStorage(TextExtractionParameters parameters, boolean waitForExtraction) {
+    private DocumentReference resolveDocumentReference(TextExtractionParameters parameters) {
+        return requireNonNullElse(parameters == null ? null : parameters.documentReference(), documentReference);
+    }
+
+    private StorageOperations resolveUploadStorage(DocumentReference effectiveDoc, TextExtractionParameters parameters, boolean waitForExtraction) {
         boolean removeOutputFile = nonNull(parameters) && parameters.isRemoveOutputFile();
         boolean removeUploadedFile = nonNull(parameters) && parameters.isRemoveUploadedFile();
         if (!waitForExtraction && (removeOutputFile || removeUploadedFile))
             throw new IllegalArgumentException(
                 "The asynchronous version of startExtraction doesn't allow the use of the \"removeOutputFile\" and \"removeUploadedFile\" parameters");
 
-        DocumentReference effectiveDoc = requireNonNullElse(
-            parameters != null ? parameters.documentReference() : null,
-            this.documentReference
-        );
-
         if (effectiveDoc instanceof ContainerReference)
-            return getOrResolveCosService(resolveEffectiveProjectId(parameters));
+            return resolveContainerStorage(parameters);
 
         if (!(effectiveDoc instanceof CosReference cosRef))
             throw new UnsupportedOperationException(
@@ -661,8 +625,8 @@ public class TextExtractionService extends ScopedService {
         String spaceId = null;
         boolean removeOutputFile = false;
         boolean removeUploadedFile = false;
-        List<String> requestedOutputs = List.of(MD.value());
-        DocumentReference documentReference = this.documentReference;
+        List<String> requestedOutputs = List.of(PLAIN_TEXT.value());
+        var documentReference = resolveDocumentReference(parameters);
         DocumentReference resultReference = this.resultReference;
         Parameters params = null;
         Map<String, Object> custom = null;
@@ -678,7 +642,6 @@ public class TextExtractionService extends ScopedService {
             var paramOutputs = parameters.requestedOutputs();
             if (paramOutputs != null && !paramOutputs.isEmpty())
                 requestedOutputs = paramOutputs;
-            documentReference = requireNonNullElse(parameters.documentReference(), this.documentReference);
             resultReference = requireNonNullElse(parameters.resultReference(), this.resultReference);
             params = parameters.toParameters();
             custom = parameters.custom();
@@ -701,6 +664,7 @@ public class TextExtractionService extends ScopedService {
             throw new IllegalStateException(
                 "cosUrl must be set on the service builder when using a CosReference document or result reference.");
 
+        var sourcePath = removeUploadedFile ? documentReference.resolveFilePath(path) : documentReference.resolvePath(path);
         boolean isMultiOutput = requestedOutputs.size() > 1 || requestedOutputs.get(0).equals(PAGE_IMAGES.value());
 
         if (isNull(outputFileName)) {
@@ -708,21 +672,26 @@ public class TextExtractionService extends ScopedService {
                 outputFileName = "/";
             } else {
                 var type = Type.fromValue(requestedOutputs.get(0));
-                outputFileName = TextExtractionUtils.addExtension(path, type);
+                outputFileName = TextExtractionUtils.addExtension(sourcePath, type);
             }
         } else {
             var isDirectory = outputFileName.endsWith("/");
             if (isDirectory && !isMultiOutput) {
                 var type = Type.fromValue(requestedOutputs.get(0));
-                outputFileName = outputFileName + TextExtractionUtils.addExtension(path, type);
+                outputFileName = outputFileName + TextExtractionUtils.addExtension(sourcePath, type);
             }
         }
+
+        var source = documentReference.toDataReference(sourcePath);
+        var destination = resultReference.toDataReference(outputFileName);
+        if ((removeUploadedFile || removeOutputFile) && source.equals(destination))
+            throw new IllegalArgumentException("Automatic cleanup requires distinct extraction input and output files");
 
         var textExtractionRequest = new TextExtractionRequest(
             projectId,
             spaceId,
-            documentReference.toDataReference(path),
-            resultReference.toDataReference(outputFileName),
+            source,
+            destination,
             params,
             custom
         );
@@ -738,7 +707,7 @@ public class TextExtractionService extends ScopedService {
             return response;
 
         var pollingBudget = timeout;
-        var polling = Polling.start(pollingBudget, () -> extractionTimeout(path, pollingBudget));
+        var polling = Polling.start(pollingBudget, () -> extractionTimeout(sourcePath, pollingBudget));
         String processId = response.metadata().id();
 
         try {
@@ -766,13 +735,13 @@ public class TextExtractionService extends ScopedService {
 
         } catch (InterruptedException e) {
             try {
-                cleanUpAfterAbortedExtraction(processId, requestId, path, parameters);
+                cleanUpAfterAbortedExtraction(processId, requestId, sourcePath, parameters);
             } finally {
                 Thread.currentThread().interrupt();
             }
             throw new TextExtractionException("interrupted", e.getMessage(), e);
         } catch (TextExtractionException | RuntimeException e) {
-            cleanUpAfterAbortedExtraction(processId, requestId, path, parameters);
+            cleanUpAfterAbortedExtraction(processId, requestId, sourcePath, parameters);
             throw e;
         }
     }
@@ -812,18 +781,19 @@ public class TextExtractionService extends ScopedService {
         if (isNull(parameters) || !parameters.isRemoveUploadedFile())
             return;
 
-        var effectiveDoc = requireNonNullElse(parameters.documentReference(), this.documentReference);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var sourcePath = effectiveDoc.resolveFilePath(path);
         try {
             if (effectiveDoc instanceof CosReference cosRef)
-                client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), path))
+                client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), sourcePath))
                     .exceptionally(ex -> {
-                        logger.warn("Async COS delete failed for {}: {}", path, ex.getMessage());
+                        logger.warn("Async COS delete failed for {}: {}", sourcePath, ex.getMessage());
                         return false;
                     });
             else if (effectiveDoc instanceof ContainerReference)
-                getOrResolveCosService(resolveEffectiveProjectId(parameters)).deleteFileAsync(requestId, path);
+                resolveContainerStorage(parameters).deleteFileAsync(requestId, sourcePath);
         } catch (Exception e) {
-            logger.warn("Failed to delete uploaded file {}: {}", path, e.getMessage(), e);
+            logger.warn("Failed to delete uploaded file {}: {}", sourcePath, e.getMessage(), e);
         }
     }
 
@@ -848,13 +818,13 @@ public class TextExtractionService extends ScopedService {
                 String outputPath = resultsLocation.path() != null ? resultsLocation.path() : resultsLocation.fileName();
                 String extractedFile;
                 if (isContainerResult)
-                    extractedFile = getOrResolveCosService(resolveEffectiveProjectId(parameters)).readFile(requestId, outputPath);
+                    extractedFile = resolveContainerStorage(parameters).readFile(requestId, outputPath);
                 else
                     extractedFile = client.readFile(ReadFileRequest.of(requestId, resultsBucketName, outputPath));
                 if (removeOutputFile) {
                     try {
                         if (isContainerResult) {
-                            getOrResolveCosService(resolveEffectiveProjectId(parameters)).deleteFileAsync(requestId, outputPath);
+                            resolveContainerStorage(parameters).deleteFileAsync(requestId, outputPath);
                         } else {
                             client.deleteFileAsync(DeleteFileRequest.of(requestId, resultsBucketName, outputPath))
                                 .exceptionally(ex -> {
@@ -912,6 +882,7 @@ public class TextExtractionService extends ScopedService {
         private DocumentReference documentReference;
         private DocumentReference resultReference;
         private ProjectService projectService;
+        private String platformUrl;
 
         private Builder() {}
 
@@ -1023,6 +994,16 @@ public class TextExtractionService extends ScopedService {
          */
         public Builder projectService(ProjectService projectService) {
             this.projectService = projectService;
+            return this;
+        }
+
+        /**
+         * Sets the data platform base URL used to look up project and space container storage for a custom ML endpoint.
+         *
+         * @param platformUrl platform API URL without an API path
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
             return this;
         }
 

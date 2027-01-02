@@ -15,7 +15,7 @@ CreateSchemaService service = CreateSchemaService.builder()
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
     .cosUrl(CosUrl.US_SOUTH)
-    .documentReference(CONNECTION_ID, BUCKET_NAME)
+    .documentReference(CosReference.of(CONNECTION_ID, BUCKET_NAME))
     .build();
 
 var properties = CreateSchemaParameters.builder()
@@ -60,9 +60,26 @@ CreateSchemaService service = CreateSchemaService.builder()
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
     .cosUrl(CosUrl.US_SOUTH)
-    .documentReference(CONNECTION_ID, BUCKET_NAME)
+    .documentReference(CosReference.of(CONNECTION_ID, BUCKET_NAME))
     .build();
 ```
+
+### Input in a managed container
+
+```java
+CreateSchemaService service = CreateSchemaService.builder()
+    .apiKey(WATSONX_API_KEY)
+    .spaceId(WATSONX_SPACE_ID)
+    .baseUrl(CloudRegion.DALLAS)
+    .documentReference(ContainerReference.of())
+    .build();
+
+CreateSchemaResponse response = service.startCreateSchema("reports/invoice.pdf");
+```
+
+With `ContainerReference.of()`, the path comes from the method argument. A fixed input such as `ContainerReference.of("reports/invoice.pdf")` takes precedence for the job, uploads and automatic source cleanup. For uploads or automatic source cleanup, use a fixed path that names a file. The explicit `deleteFile` method uses the object key you pass.
+
+For uploads or cleanup, the service looks up the project or space's IBM Cloud Object Storage. With a custom ML endpoint, set `platformUrl` to the data platform base URL. For a project you can also supply a `ProjectService`. Use a `CosReference` with `cosUrl` for direct file access to an explicitly configured bucket.
 
 ### Using a Separate COS Authenticator
 
@@ -75,7 +92,7 @@ CreateSchemaService service = CreateSchemaService.builder()
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
     .cosUrl(CosUrl.US_SOUTH)
-    .documentReference(CONNECTION_ID, BUCKET_NAME)
+    .documentReference(CosReference.of(CONNECTION_ID, BUCKET_NAME))
     .build();
 ```
 
@@ -89,8 +106,10 @@ CreateSchemaService service = CreateSchemaService.builder()
 | `projectId` | String | Conditional | Project ID where schema creation will be performed |
 | `spaceId` | String | Conditional | Space ID (alternative to `projectId`) |
 | `baseUrl` | String/CloudRegion | Yes | watsonx.ai service base URL |
-| `cosUrl` | String/CosUrl | Yes | Cloud Object Storage base URL |
-| `documentReference` | CosReference | Yes | Connection ID and bucket name for input documents |
+| `cosUrl` | String/CosUrl | Conditional | COS endpoint for direct operations on a `CosReference`. Optional endpoint override for an IBM Cloud space container |
+| `platformUrl` | String | Conditional | Data platform base URL for container metadata when the ML URL does not map to a known `CloudRegion` |
+| `projectService` | ProjectService | No | Service for project metadata lookup when using `ContainerReference` |
+| `documentReference` | DocumentReference | Yes | COS connection and bucket or managed container for input documents |
 | `timeout` | Duration | No | Request timeout (default: 60 seconds) |
 | `logRequests` | Boolean | No | Enable request logging (default: false) |
 | `logResponses` | Boolean | No | Enable response logging (default: false) |
@@ -178,7 +197,7 @@ CreateSchemaService createSchemaService = CreateSchemaService.builder()
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
     .cosUrl(CosUrl.US_SOUTH)
-    .documentReference(CONNECTION_ID, BUCKET_NAME)
+    .documentReference(CosReference.of(CONNECTION_ID, BUCKET_NAME))
     .build();
 
 // Step 2: Generate schema from a sample document
@@ -198,8 +217,8 @@ TextExtractionService textExtractionService = TextExtractionService.builder()
     .projectId(WATSONX_PROJECT_ID)
     .baseUrl(CloudRegion.DALLAS)
     .cosUrl(CosUrl.US_SOUTH)
-    .documentReference(CONNECTION_ID, BUCKET_NAME)
-    .resultReference(CONNECTION_ID, RESULT_BUCKET_NAME)
+    .documentReference(CosReference.of(CONNECTION_ID, BUCKET_NAME))
+    .resultReference(CosReference.of(CONNECTION_ID, RESULT_BUCKET_NAME))
     .build();
 
 // Step 4: Use the generated schema for extraction
@@ -247,21 +266,14 @@ System.out.println("Extracted Data:\n" + extractedData);
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove a schema creation job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels a schema creation job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-CreateSchemaResponse response = service.uploadAndStartCreateSchema(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    CreateSchemaDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. The overload with delete parameters supports per-call scope overrides.
 
 > Deleting a non-existent ID returns `false`.
 
@@ -284,7 +296,7 @@ System.out.println("Deleted: " + deleted);
 | `maxPagesToProcess` | Integer | Maximum number of pages to analyze for schema creation |
 | `semanticConfig` | CreateSchemaSemanticConfig | Semantic model configuration |
 | `removeUploadedFile` | Boolean | Delete the uploaded file from COS after schema creation (synchronous only) |
-| `documentReference` | CosReference | Override the default COS connection and bucket for this request |
+| `documentReference` | DocumentReference | Override the default `CosReference` or `ContainerReference` |
 | `timeout` | Duration | Override the service-level timeout for this request (synchronous only) |
 | `projectId` | String | Override the default Project ID |
 | `spaceId` | String | Override the default Space ID |

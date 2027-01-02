@@ -6533,6 +6533,7 @@
             "java.lang.String",
             "java.lang.Integer",
             "java.lang.Boolean",
+            "java.lang.Boolean",
             "java.lang.String",
             "com.ibm.watsonx.ai.textprocessing.textextraction.Parameters$SemanticConfig"
           ]
@@ -6567,6 +6568,10 @@
         },
         {
           "name": "outputTokens",
+          "parameterTypes": []
+        },
+        {
+          "name": "outputTokensAndBbox",
           "parameterTypes": []
         },
         {
@@ -6628,6 +6633,9 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters$Type"
     },
     {
       "type": "com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionRequest",

@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.textprocessing.textclassification;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -518,6 +519,21 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .build();
 
         assertTrue(classificationService.deleteRequest("id", parameters));
+    }
+
+    @Test
+    void should_distinguish_cancel_from_permanent_deletion_for_classification() {
+
+        watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertTrue(classificationService.cancelRequest("id"));
+        assertTrue(classificationService.deleteRequestPermanently("id"));
+
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .withQueryParam("hard_delete", absent()));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .withQueryParam("hard_delete", equalTo("true")));
     }
 
     @Test
@@ -1126,6 +1142,45 @@ public class TextClassificationTest extends AbstractWatsonxTest {
     }
 
     @Test
+    void should_upload_process_and_delete_the_fixed_container_path_for_a_local_file(@TempDir Path tempDir) throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+        when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("token"));
+        var input = Files.writeString(tempDir.resolve("caller.pdf"), "document");
+        var projectService = mock(ProjectService.class);
+        var storage = new ProjectStorage("bmcos_object_storage", null, new ProjectStorageProperties("project-bucket", null,
+            "http://localhost:" + cosServer.getPort(), null));
+        when(projectService.findProject("project-id")).thenReturn(Optional.of(Project.builder().storage(storage).build()));
+        watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/classifications"))
+            .withRequestBody(equalToJson("""
+                {"project_id": "project-id", "document_reference": {
+                    "type": "container", "location": {"path": "fixed/report.pdf"}
+                }, "parameters": {}}
+                """))
+            .willReturn(aResponse().withStatus(201).withBody("""
+                {"metadata": {"id": "job-id"}, "entity": {"results": {"status": "completed"}}}
+                """)));
+        var fixedObject = "/project-bucket/fixed/report.pdf";
+        var otherObject = "/project-bucket/caller.pdf";
+        cosServer.stubFor(put(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(200)));
+        cosServer.stubFor(delete(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(204)));
+        var service = TextClassificationService.builder()
+            .baseUrl("http://localhost:" + watsonxServer.getPort())
+            .projectId("project-id")
+            .authenticator(mockAuthenticator)
+            .documentReference(ContainerReference.of("fixed/report.pdf"))
+            .projectService(projectService)
+            .build();
+
+        var result = service.uploadClassifyAndFetch(input.toFile(), TextClassificationParameters.builder().removeUploadedFile(true).build());
+
+        assertEquals("completed", result.status());
+        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo(fixedObject)), 1);
+        cosServer.verify(1, putRequestedFor(urlEqualTo(fixedObject)));
+        cosServer.verify(0, putRequestedFor(urlEqualTo(otherObject)));
+        cosServer.verify(0, deleteRequestedFor(urlEqualTo(otherObject)));
+    }
+
+    @Test
     void should_start_classification_with_container_reference() throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("token");
@@ -1152,12 +1207,12 @@ public class TextClassificationTest extends AbstractWatsonxTest {
               }
             }""";
 
-        // ContainerReference.container() is a path-free marker; path is passed at call time.
+        // A path-free ContainerReference takes its path from the operation.
         var service = TextClassificationService.builder()
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build();
 
         watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/classifications"))
@@ -1206,7 +1261,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -1260,7 +1315,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             }""";
 
         var parameters = TextClassificationParameters.builder()
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build();
 
         watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/classifications"))
@@ -1301,7 +1356,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build();
 
         var parameters = TextClassificationParameters.builder()
@@ -1333,7 +1388,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build());
 
         var ex = assertThrows(IllegalStateException.class,
@@ -1360,7 +1415,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
         var service = holder[0];
@@ -1432,7 +1487,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build());
 
         var file = new File(ClassLoader.getSystemResource("test.pdf").toURI());
@@ -1453,7 +1508,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build());
 
         var ex = assertThrows(IllegalStateException.class,
@@ -1585,7 +1640,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
 
@@ -1614,7 +1669,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
 
@@ -1679,7 +1734,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
                 .withBody(RESPONSE)));
 
         TextClassificationParameters parameters = TextClassificationParameters.builder()
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .build();
 
         var file = new File(ClassLoader.getSystemResource("test.pdf").toURI());
@@ -1722,7 +1777,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -1866,7 +1921,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -1930,7 +1985,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -2005,7 +2060,7 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("project-id")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 

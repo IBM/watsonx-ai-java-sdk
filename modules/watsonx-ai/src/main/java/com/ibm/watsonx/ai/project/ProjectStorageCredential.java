@@ -18,4 +18,11 @@ public record ProjectStorageCredential(
     String serviceId,
     String accessKeyId,
     String secretAccessKey,
-    String resourceKeyCrn) {}
+    String resourceKeyCrn) {
+
+    @Override
+    public String toString() {
+        return "ProjectStorageCredential [apiKey=***, serviceId=" + serviceId + ", accessKeyId=***, secretAccessKey=***, resourceKeyCrn="
+            + resourceKeyCrn + "]";
+    }
+}
