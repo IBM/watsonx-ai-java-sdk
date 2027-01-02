@@ -179,13 +179,33 @@ public class ClusterSchemaService extends ScopedService {
     }
 
     /**
-     * Deletes a cluster schema request.
+     * Cancels an existing job and retains its metadata. This overload has the same effect as {@link #cancelRequest(String)}.
      *
-     * @param id the unique identifier of the cluster schema request to delete
-     * @return {@code true} if the request was successfully deleted, {@code false} otherwise
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
      */
     public boolean deleteRequest(String id) {
+        return cancelRequest(id);
+    }
+
+    /**
+     * Cancels an existing job and retains its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean cancelRequest(String id) {
         return deleteRequest(id, ClusterSchemaDeleteParameters.builder().build());
+    }
+
+    /**
+     * Cancels a job and permanently removes its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean deleteRequestPermanently(String id) {
+        return deleteRequest(id, ClusterSchemaDeleteParameters.builder().hardDelete(true).build());
     }
 
     /**

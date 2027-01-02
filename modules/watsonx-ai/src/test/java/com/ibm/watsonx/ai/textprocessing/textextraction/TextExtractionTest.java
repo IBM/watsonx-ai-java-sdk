@@ -5,12 +5,14 @@
 package com.ibm.watsonx.ai.textprocessing.textextraction;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
@@ -66,6 +68,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -530,13 +533,13 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                             "id": "<connection-id>"
                         },
                         "location": {
-                            "file_name": "myfile.md",
+                            "file_name": "myfile.txt",
                             "bucket": "bucket"
                         }
                     },
                     "parameters": {
                         "requested_outputs": [
-                            "md"
+                            "plain_text"
                         ],
                         "mode": "standard",
                         "languages": [
@@ -576,12 +579,12 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                             "id": "<connection_id>"
                         },
                         "location": {
-                            "file_name": "myfile.md",
+                            "file_name": "myfile.txt",
                             "bucket": "bucket"
                         }
                     },
                     "parameters": {
-                        "requested_outputs" : [ "md" ]
+                        "requested_outputs" : [ "plain_text" ]
                     }
                 }"""))
             .willReturn(aResponse()
@@ -1169,7 +1172,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         mockServers(outputFileName, false, false);
 
         String textExtracted = textExtractionService.extractAndFetch(FILE_NAME);
@@ -1189,7 +1192,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
         var inputStream = TextExtractionTest.class.getClassLoader().getResourceAsStream(FILE_NAME);
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         mockServers(outputFileName, false, false);
 
@@ -1251,7 +1254,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         mockServers(outputFileName, false, false);
 
         var result = textExtractionService.startExtraction(FILE_NAME);
@@ -1313,7 +1316,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
         InputStream inputStream = TextExtractionTest.class.getClassLoader().getResourceAsStream(FILE_NAME);
-        String outputFileName = FILE_NAME.replace(".pdf", ".md");
+        String outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         mockServers(outputFileName, false, false);
 
@@ -1454,7 +1457,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         var outputFileName = "test.md";
         mockServers(outputFileName, false, false);
 
-        textExtractionService.startExtraction("test");
+        textExtractionService.startExtraction("test", TextExtractionParameters.builder().requestedOutputs(MD).build());
         watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions")));
         watsonxServer.verify(0, getRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
         cosServer.verify(0, putRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
@@ -1463,16 +1466,19 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         cosServer.verify(0, deleteRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, outputFileName))));
     }
 
-    @Test
-    void should_use_json_extension_when_output_type_is_json() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = Type.class, names = { "JSON", "TABLES_JSON" })
+    void should_use_json_extension_when_output_type_is_json(Type type) throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         var outputFileName = "test.json";
 
         mockServers(outputFileName, false, false);
 
-        textExtractionService.startExtraction(FILE_NAME, TextExtractionParameters.builder().requestedOutputs(JSON).build());
-        watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions")));
+        textExtractionService.startExtraction(FILE_NAME, TextExtractionParameters.builder().requestedOutputs(type).outputTokensAndBbox(true).build());
+        watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions"))
+            .withRequestBody(matchingJsonPath("$.parameters.requested_outputs[0]", equalTo(type.value())))
+            .withRequestBody(matchingJsonPath("$.parameters.output_tokens_and_bbox", equalTo("true"))));
         watsonxServer.verify(0, getRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
         cosServer.verify(0, putRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))));
         cosServer.verify(0, getRequestedFor(urlEqualTo("/%s/%s".formatted(BUCKET_NAME, outputFileName))));
@@ -1538,7 +1544,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         var outputFolderName = "myFolder/";
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = outputFolderName + FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = outputFolderName + FILE_NAME.replace(".pdf", ".txt");
         mockServers(outputFileName, false, false);
 
         var parameters = TextExtractionParameters.builder().outputFileName(outputFolderName).build();
@@ -1695,7 +1701,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
     void should_handle_long_running_extraction_with_retries() throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         watsonxServer.stubFor(post("/ml/v1/text/extractions?version=%s".formatted(API_VERSION))
             .inScenario("long_response")
@@ -1747,7 +1753,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
     @Test
     void should_throw_exception_when_extraction_timeout_exceeded() throws Exception {
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
@@ -1828,7 +1834,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         TextExtractionParameters parameters = TextExtractionParameters.builder()
@@ -1905,7 +1911,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
@@ -1953,7 +1959,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
@@ -2049,7 +2055,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
     void should_check_extraction_status_successfully() throws TextExtractionException {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var EXPECTED = TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID, FILE_NAME, BUCKET_NAME, outputFileName, BUCKET_NAME, "completed");
 
         watsonxServer.stubFor(get("/ml/v1/text/extractions/%s?version=%s&project_id=%s".formatted(PROCESS_EXTRACTION_ID, API_VERSION, "projectid"))
@@ -2069,7 +2075,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         String NEW_CONNECTION_ID = "my-new-connection-id";
@@ -2412,7 +2418,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         if (cancellationStatus == 204)
             when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
@@ -2455,7 +2461,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
     void should_throw_exception_when_extraction_response_is_failed_without_results_reference() throws Exception {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         watsonxServer.stubFor(post("/ml/v1/text/extractions?version=%s".formatted(API_VERSION))
             .withHeader("Authorization", equalTo("Bearer my-super-token"))
@@ -2611,7 +2617,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
               "metadata": { "id": "%s", "created_at": "2023-05-02T16:27:51Z", "project_id": "projectid" },
               "entity": {
                 "document_reference": { "type": "container", "location": { "path": "test.pdf" } },
-                "results_reference": { "type": "container", "location": { "path": "test.md" } },
+                "results_reference": { "type": "container", "location": { "path": "test.txt" } },
                 "results": { "status": "submitted", "number_pages_processed": 0 }
               }
             }""".formatted(PROCESS_EXTRACTION_ID);
@@ -2681,7 +2687,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
               "metadata": { "id": "%s", "created_at": "2023-05-02T16:27:51Z", "project_id": "projectid" },
               "entity": {
                 "document_reference": { "type": "container", "location": { "path": "test.pdf" } },
-                "results_reference": { "type": "container", "location": { "path": "test.md" } },
+                "results_reference": { "type": "container", "location": { "path": "test.txt" } },
                 "results": { "status": "submitted", "number_pages_processed": 0 }
               }
             }""".formatted(PROCESS_EXTRACTION_ID);
@@ -2725,7 +2731,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         var file = new File(TextExtractionTest.class.getClassLoader().getResource(FILE_NAME).toURI());
 
         cosServer.stubFor(put("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
@@ -2784,7 +2790,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
 
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
         mockServers(outputFileName, false, false);
 
         cosServer.stubFor(delete("/%s/%s".formatted(BUCKET_NAME, FILE_NAME))
@@ -2890,7 +2896,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                 },
                 "results_reference": {
                   "type": "container",
-                  "location": { "path": "invoices/q1.md" }
+                  "location": { "path": "invoices/q1.txt" }
                 },
                 "results": {
                   "status": "completed",
@@ -2919,9 +2925,9 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                   },
                   "results_reference": {
                     "type": "container",
-                    "location": { "path": "invoices/q1.md" }
+                    "location": { "path": "invoices/q1.txt" }
                   },
-                  "parameters": { "requested_outputs": ["md"] }
+                  "parameters": { "requested_outputs": ["plain_text"] }
                 }""", true, false))
             .willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json")
@@ -2944,7 +2950,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
               "metadata": { "id": "%s", "created_at": "2023-05-02T16:27:51Z", "project_id": "projectid" },
               "entity": {
                 "document_reference": { "type": "container", "location": { "path": "q1.pdf" } },
-                "results_reference": { "type": "container", "location": { "path": "q1.md" } },
+                "results_reference": { "type": "container", "location": { "path": "q1.txt" } },
                 "results": { "status": "submitted", "number_pages_processed": 0 }
               }
             }""".formatted(PROCESS_EXTRACTION_ID);
@@ -3009,7 +3015,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                 },
                 "results_reference": {
                   "type": "container",
-                  "location": { "path": "invoices/override.md" }
+                  "location": { "path": "invoices/override.txt" }
                 },
                 "results": {
                   "status": "completed",
@@ -3035,9 +3041,9 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                   },
                   "results_reference": {
                     "type": "container",
-                    "location": { "path": "invoices/override.md" }
+                    "location": { "path": "invoices/override.txt" }
                   },
-                  "parameters": { "requested_outputs": ["md"] }
+                  "parameters": { "requested_outputs": ["plain_text"] }
                 }""", true, false))
             .willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json")
@@ -3200,7 +3206,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
               "metadata": { "id": "%s", "created_at": "2023-05-02T16:27:51Z", "project_id": "projectid" },
               "entity": {
                 "document_reference": { "type": "container", "location": { "path": "invoices/q1.pdf" } },
-                "results_reference": { "type": "container", "location": { "path": "invoices/q1.md" } },
+                "results_reference": { "type": "container", "location": { "path": "invoices/q1.txt" } },
                 "results": {
                   "status": "%s",
                   "number_pages_processed": 1,
@@ -3239,7 +3245,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody(CONTAINER_COMPLETED_RESPONSE.formatted(PROCESS_EXTRACTION_ID, "completed"))));
 
-        cosServer.stubFor(get(urlPathEqualTo("/" + BUCKET_NAME + "/invoices/q1.md"))
+        cosServer.stubFor(get(urlPathEqualTo("/" + BUCKET_NAME + "/invoices/q1.txt"))
             .willReturn(aResponse().withStatus(200)
                 .withBody("Extracted content")));
 
@@ -3249,8 +3255,23 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         assertEquals("Extracted content", result);
         watsonxServer.verify(1, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions")));
         watsonxServer.verify(getRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
-        cosServer.verify(1, getRequestedFor(urlPathEqualTo("/" + BUCKET_NAME + "/invoices/q1.md")));
+        cosServer.verify(1, getRequestedFor(urlPathEqualTo("/" + BUCKET_NAME + "/invoices/q1.txt")));
         watsonxServer.verify(0, getRequestedFor(urlPathEqualTo("/ml/v1/files")));
+    }
+
+    @Test
+    void should_distinguish_cancellation_from_permanent_deletion() {
+        when(mockAuthenticator.token()).thenReturn("my-super-token");
+        watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/extractions/job-id"))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertTrue(textExtractionService.cancelRequest("job-id"));
+        assertTrue(textExtractionService.deleteRequestPermanently("job-id"));
+
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/job-id"))
+            .withQueryParam("hard_delete", absent()));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/job-id"))
+            .withQueryParam("hard_delete", equalTo("true")));
     }
 
     @Test
@@ -3321,13 +3342,13 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json")
                 .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID,
-                    FILE_NAME, "override-bucket", FILE_NAME.replace(".pdf", ".md"), "override-bucket", "submitted"))));
+                    FILE_NAME, "override-bucket", FILE_NAME.replace(".pdf", ".txt"), "override-bucket", "submitted"))));
 
         watsonxServer.stubFor(get(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID))
             .willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json")
                 .withBody(TEXT_EXTRACTION_RESPONSE.formatted(PROCESS_EXTRACTION_ID,
-                    FILE_NAME, "override-bucket", FILE_NAME.replace(".pdf", ".md"), "override-bucket", "running"))));
+                    FILE_NAME, "override-bucket", FILE_NAME.replace(".pdf", ".txt"), "override-bucket", "running"))));
 
         watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID))
             .willReturn(aResponse().withStatus(204)));
@@ -3400,7 +3421,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         // POST returns "running" so the poll loop never exits by itself.
         watsonxServer.stubFor(post("/ml/v1/text/extractions?version=%s".formatted(API_VERSION))
@@ -3457,7 +3478,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         var mockProjectService = mock(ProjectService.class);
         var mockProject = mock(Project.class);
@@ -3489,7 +3510,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .build();
 
         // PUT and DELETE must both target the exact same project-bucket/test.pdf path.
-        // GET goes to project-bucket/test.md (the output file).
+        // GET goes to project-bucket/test.txt (the output file).
         cosServer.stubFor(put("/project-bucket/" + FILE_NAME)
             .withHeader("Authorization", equalTo("Bearer my-super-token"))
             .willReturn(aResponse().withStatus(200)));
@@ -3533,7 +3554,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         AtomicBoolean interruptedDuringFindProject = new AtomicBoolean(false);
 
@@ -3626,7 +3647,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         when(mockAuthenticator.token()).thenReturn("my-super-token");
         when(mockAuthenticator.tokenAsync()).thenReturn(CompletableFuture.completedFuture("my-super-token"));
 
-        var outputFileName = FILE_NAME.replace(".pdf", ".md");
+        var outputFileName = FILE_NAME.replace(".pdf", ".txt");
 
         var mockProjectService = mock(ProjectService.class);
         when(mockProjectService.findProject("projectid")).thenThrow(new RuntimeException("storage unavailable"));

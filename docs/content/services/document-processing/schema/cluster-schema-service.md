@@ -163,19 +163,14 @@ if (Status.COMPLETED.value().equals(result.entity().results().status())) {
 
 Cancel or remove a cluster schema job:
 
+`cancelRequest(id)` cancels a schema clustering job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
+
 ```java
-ClusterSchemaResponse response = service.startClusterSchema(passport, nationalId);
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    ClusterSchemaDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. The overload with delete parameters supports per-call scope overrides.
 
 > Deleting a non-existent ID returns `false`.
 

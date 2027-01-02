@@ -29,7 +29,7 @@ public final class TextExtractionUtils {
 
         return switch(extension) {
             case HTML -> fileName.concat(".html");
-            case JSON -> fileName.concat(".json");
+            case JSON, TABLES_JSON -> fileName.concat(".json");
             case MD -> fileName.concat(".md");
             case PAGE_IMAGES -> fileName;
             case PLAIN_TEXT -> fileName.concat(".txt");

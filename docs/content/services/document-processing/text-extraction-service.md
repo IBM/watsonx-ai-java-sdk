@@ -5,7 +5,7 @@ title: Text Extraction Service
 
 # Text Extraction Service
 
-The `TextExtractionService` provides functionality to extract text from documents using **IBM watsonx.ai**. It converts business documents into simpler formats (`Markdown`, `JSON`, `HTML`, `plain text`) suitable for AI pipelines, and can optionally extract structured key-value pair data from documents.
+The `TextExtractionService` provides functionality to extract text from documents using **IBM watsonx.ai**. It converts business documents into simpler formats (plain text, Markdown, JSON, HTML and table JSON) suitable for AI pipelines, and can optionally extract structured key-value pair data from documents.
 
 Documents can be provided via **IBM Cloud Object Storage** (using a `CosReference`) or from the **default container** managed by your watsonx.ai deployment (using a `ContainerReference`).
 
@@ -35,11 +35,13 @@ System.out.println(text);
 
 ---
 
+This service uses the current Text Extraction API format. watsonx.ai Software 5.1 and earlier use the legacy format.
+
 ## Overview
 
 The `TextExtractionService` enables you to:
 
-- Extract text from documents into `Markdown`, `JSON`, `HTML`, or `plain text` formats.
+- Extract text from documents into plain text, Markdown, JSON, HTML, or table JSON.
 - Upload local files or input streams directly to COS before extraction.
 - Run extraction synchronously or asynchronously.
 - Extract structured key-value pair data with pre-defined or custom schemas.
@@ -160,7 +162,7 @@ TextExtractionService service = TextExtractionService.builder()
 
 ### Synchronous Extraction
 
-`uploadExtractAndFetch` uploads a document, runs extraction, and returns the text content in one call. If no output format is specified, it defaults to `Markdown`.
+`uploadExtractAndFetch` uploads a document, runs extraction, and returns the text content in one call. If no output format is specified, it defaults to plain text.
 
 **From a local file:**
 
@@ -328,20 +330,14 @@ String text = service.uploadExtractAndFetch(new File("path/to/image.png"), param
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove an extraction job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels an extraction job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-TextExtractionResponse response = service.uploadAndStartExtraction(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    TextExtractionDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted); // → true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. Use the overload with delete parameters and `hardDelete(true)` to permanently delete a job with a per-call scope override.
 
 ---
 
@@ -357,6 +353,7 @@ The output file name is derived from the input file name. When requesting a **si
 | `Type.HTML` | `<input_name>.html` |
 | `Type.PLAIN_TEXT` | `<input_name>.txt` |
 | `Type.JSON` | `<input_name>.json` |
+| `Type.TABLES_JSON` | `<input_name>.json` |
 | `Type.PAGE_IMAGES` | `page_images/<page>.png` |
 
 When requesting **multiple outputs**, set `outputFileName` to a directory path ending with `/`. All output files are written into that directory using their default names. For example, with `outputFileName("results/")` and outputs `PLAIN_TEXT`, `JSON`, `HTML`:
@@ -376,9 +373,10 @@ If `outputFileName` is not set for a single-output extraction, the output file i
 | Value | API String | Description |
 |-------|------------|-------------|
 | `Type.JSON` | `assembly` | Full structured JSON output including KVP data. Required for key-value pair results |
-| `Type.MD` | `md` | Markdown (default) |
+| `Type.MD` | `md` | Markdown |
 | `Type.HTML` | `html` | HTML |
-| `Type.PLAIN_TEXT` | `plain_text` | Plain text |
+| `Type.PLAIN_TEXT` | `plain_text` | Plain text (default) |
+| `Type.TABLES_JSON` | `tables_json` | Extracted tables in JSON |
 | `Type.PAGE_IMAGES` | `page_images` | Individual page images. Cannot be used with `uploadExtractAndFetch` |
 
 ### Embedded Images
@@ -485,7 +483,7 @@ Supported keys for `taskModelNameOverride`: `classification_exact`, `extraction`
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `requestedOutputs` | Type | Output format(s) to generate. Defaults to `MD` if not set |
+| `requestedOutputs` | Type | Output format(s) to generate. Defaults to `PLAIN_TEXT` if not set |
 | `mode` | Mode | Processing quality: `STANDARD` (faster) or `HIGH_QUALITY` (preserves all data structures, slower) |
 | `ocrMode` | OcrMode | OCR mode: `DISABLED`, `ENABLED`, `FORCED`, or `AUTO` (service decides) |
 | `autoRotationCorrection` | Boolean | Automatically correct document rotation before OCR |
@@ -494,7 +492,8 @@ Supported keys for `taskModelNameOverride`: `classification_exact`, `extraction`
 | `semanticConfig` | TextExtractionSemanticConfig | Semantic configuration for schema-based KVP extraction |
 | `createEmbeddedImages` | EmbeddedImageMode | How images embedded in the document are handled in output |
 | `outputDpi` | Integer | DPI for extracted page images |
-| `outputTokens` | Boolean | Include token bounding boxes in the output |
+| `outputTokens` | Boolean | Include tokens in the output |
+| `outputTokensAndBbox` | Boolean | Include tokens and their bounding boxes in the output |
 | `outputFileName` | String | Name or directory prefix for the output file in COS |
 | `removeUploadedFile` | Boolean | Delete the input file from COS after extraction (synchronous only) |
 | `removeOutputFile` | Boolean | Delete the output file from COS after reading (synchronous only) |

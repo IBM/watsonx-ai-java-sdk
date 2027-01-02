@@ -4,8 +4,8 @@
  */
 package com.ibm.watsonx.ai.textprocessing.textextraction;
 
-import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.MD;
 import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.PAGE_IMAGES;
+import static com.ibm.watsonx.ai.textprocessing.textextraction.TextExtractionParameters.Type.PLAIN_TEXT;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
@@ -111,8 +111,8 @@ public class TextExtractionService extends ScopedService {
      * Starts the text extraction process for a document that already exists in the configured {@link #documentReference document reference}.
      * <p>
      * The {@code absolutePath} parameter identifies the location of the file <b>inside the document reference</b> (not a local filesystem path). The
-     * extracted text is saved as a new <b>Markdown</b> file in the configured {@link #resultReference result reference}, preserving the original
-     * filename but using the {@code .md} extension. To customize the output behavior, use the overloaded method with
+     * extracted text is saved as a new <b>plain text</b> file in the configured {@link #resultReference result reference}, preserving the original
+     * filename but using the {@code .txt} extension. To customize the output behavior, use the overloaded method with
      * {@link TextExtractionParameters}.
      * <p>
      * If you want to process a <b>local file</b>, use {@link #uploadAndStartExtraction(File)} instead.
@@ -134,8 +134,8 @@ public class TextExtractionService extends ScopedService {
      * Starts the text extraction process for a document that already exists in the configured {@link #documentReference document reference}.
      * <p>
      * The {@code absolutePath} parameter identifies the location of the file <b>inside the document reference</b> (not a local filesystem path). The
-     * extracted text is saved as a new <b>Markdown</b> file in the configured {@link #resultReference result reference}, preserving the original
-     * filename but using the {@code .md} extension.
+     * extracted text is saved as a new <b>plain text</b> file in the configured {@link #resultReference result reference}, preserving the original
+     * filename but using the {@code .txt} extension.
      * <p>
      * If you want to process a <b>local file</b>, use {@link #uploadAndStartExtraction(File, TextExtractionParameters)} instead.
      * <p>
@@ -155,7 +155,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference} and starts the text extraction process. The extracted text
-     * is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by default. To customize the
+     * is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by default. To customize the
      * output behavior, use the overloaded method with {@link TextExtractionParameters}.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(File)} to extract the text immediately.
@@ -172,7 +172,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference} and starts the text extraction process. The extracted text
-     * is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by default.
+     * is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by default.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(File, TextExtractionParameters)} to extract the
      * text immediately.
@@ -199,7 +199,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference} and starts the asynchronous text extraction
-     * process. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
+     * process. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by
      * default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(InputStream, String)} to extract the text
@@ -217,7 +217,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference} and starts the asynchronous text extraction
-     * process. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
+     * process. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension by
      * default.
      * <p>
      * <b>Note:</b> This method does not return the extracted text. Use {@link #uploadExtractAndFetch(InputStream, String, TextExtractionParameters)}
@@ -240,8 +240,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Starts the text extraction process for a file that is already present in the configured {@link #documentReference document reference} and
-     * returns the extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the
-     * {@code .md} extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
+     * returns the extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the
+     * {@code .txt} extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param absolutePath The absolute path of the file.
      * @return The text extracted.
@@ -253,8 +253,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Starts the text extraction process for a file that is already present in the configured {@link #documentReference document reference} and
-     * returns the extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the
-     * {@code .md} extension by default.
+     * returns the extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the
+     * {@code .txt} extension by default.
      * <p>
      * <b>Note on {@code removeUploadedFile}:</b> if {@code parameters.removeUploadedFile()} is {@code true}, this method deletes the document at
      * {@code absolutePath} from storage after processing, even though no file was uploaded by this call. Use this option with caution when calling
@@ -270,8 +270,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference}, starts text extraction process and returns the extracted
-     * text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
-     * default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
+     * text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension
+     * by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param file The local file to be uploaded and processed.
      * @return The text extracted.
@@ -284,8 +284,8 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads a local file in the configured {@link #documentReference document reference}, starts text extraction process and returns the extracted
-     * text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md} extension by
-     * default.
+     * text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt} extension
+     * by default.
      *
      * @param file The local file to be uploaded and processed.
      * @param parameters The configuration parameters for text extraction.
@@ -308,7 +308,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference}, starts text extraction process and returns the
-     * extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md}
+     * extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt}
      * extension by default. To customize the output behavior, use the overloaded method with {@link TextExtractionParameters}.
      *
      * @param is The input stream of the file to be uploaded and processed.
@@ -322,7 +322,7 @@ public class TextExtractionService extends ScopedService {
 
     /**
      * Uploads an {@code InputStream} in the configured {@link #documentReference document reference}, starts text extraction process and returns the
-     * extracted text value. The extracted text is saved as a new <b>Markdown</b> file, preserving the original filename but using the {@code .md}
+     * extracted text value. The extracted text is saved as a new <b>plain text</b> file, preserving the original filename but using the {@code .txt}
      * extension by default.
      *
      * @param is The input stream of the file to be uploaded and processed.
@@ -441,13 +441,33 @@ public class TextExtractionService extends ScopedService {
     }
 
     /**
-     * Deletes a text extraction request.
+     * Cancels an existing job and retains its metadata. This overload has the same effect as {@link #cancelRequest(String)}.
      *
-     * @param id The unique identifier of the text extraction request to delete.
-     * @return {@code true} if the request was successfully deleted; {@code false} otherwise.
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
      */
     public boolean deleteRequest(String id) {
+        return cancelRequest(id);
+    }
+
+    /**
+     * Cancels an existing job and retains its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean cancelRequest(String id) {
         return deleteRequest(id, TextExtractionDeleteParameters.builder().build());
+    }
+
+    /**
+     * Cancels a job and permanently removes its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean deleteRequestPermanently(String id) {
+        return deleteRequest(id, TextExtractionDeleteParameters.builder().hardDelete(true).build());
     }
 
     /**
@@ -661,7 +681,7 @@ public class TextExtractionService extends ScopedService {
         String spaceId = null;
         boolean removeOutputFile = false;
         boolean removeUploadedFile = false;
-        List<String> requestedOutputs = List.of(MD.value());
+        List<String> requestedOutputs = List.of(PLAIN_TEXT.value());
         DocumentReference documentReference = this.documentReference;
         DocumentReference resultReference = this.resultReference;
         Parameters params = null;

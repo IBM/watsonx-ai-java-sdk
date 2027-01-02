@@ -151,19 +151,14 @@ var result = service.mergeSchemaAndFetch(schemas, parameters);
 
 Delete a merge job if needed:
 
+`cancelRequest(id)` cancels a schema merge job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
+
 ```java
-MergeSchemaResponse response = service.startMergeSchema(schemas);
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    MergeSchemaDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. The overload with delete parameters supports per-call scope overrides.
 
 > Deleting a non-existent ID returns `false`.
 

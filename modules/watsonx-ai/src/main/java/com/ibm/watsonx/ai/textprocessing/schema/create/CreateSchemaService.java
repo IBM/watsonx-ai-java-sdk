@@ -342,13 +342,33 @@ public class CreateSchemaService extends ScopedService {
     }
 
     /**
-     * Deletes a create schema request.
+     * Cancels an existing job and retains its metadata. This overload has the same effect as {@link #cancelRequest(String)}.
      *
-     * @param id The unique identifier of the create schema request to delete.
-     * @return {@code true} if the request was successfully deleted; {@code false} otherwise.
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
      */
     public boolean deleteRequest(String id) {
+        return cancelRequest(id);
+    }
+
+    /**
+     * Cancels an existing job and retains its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean cancelRequest(String id) {
         return deleteRequest(id, CreateSchemaDeleteParameters.builder().build());
+    }
+
+    /**
+     * Cancels a job and permanently removes its metadata.
+     *
+     * @param id the job ID
+     * @return true if the request was accepted, or false if the job was not found
+     */
+    public boolean deleteRequestPermanently(String id) {
+        return deleteRequest(id, CreateSchemaDeleteParameters.builder().hardDelete(true).build());
     }
 
     /**

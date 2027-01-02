@@ -21,6 +21,7 @@ import com.ibm.watsonx.ai.textprocessing.Schema;
  * @param createEmbeddedImages embedded image creation mode
  * @param outputDpi output DPI for images
  * @param outputTokens whether to output tokens
+ * @param outputTokensAndBbox whether to output tokens together with bounding boxes
  * @param kvpMode key-value pair extraction mode
  * @param semanticConfig semantic extraction configuration
  */
@@ -33,12 +34,20 @@ public record Parameters(
     String createEmbeddedImages,
     Integer outputDpi,
     Boolean outputTokens,
+    Boolean outputTokensAndBbox,
     String kvpMode,
     SemanticConfig semanticConfig) {
 
     public Parameters {
         requestedOutputs = isNull(requestedOutputs) ? null : List.copyOf(requestedOutputs);
         languages = isNull(languages) ? null : List.copyOf(languages);
+    }
+
+    public Parameters(List<String> requestedOutputs, String mode, String ocrMode, List<String> languages,
+        Boolean autoRotationCorrection, String createEmbeddedImages, Integer outputDpi, Boolean outputTokens,
+        String kvpMode, SemanticConfig semanticConfig) {
+        this(requestedOutputs, mode, ocrMode, languages, autoRotationCorrection, createEmbeddedImages, outputDpi, outputTokens,
+            null, kvpMode, semanticConfig);
     }
 
     public static Parameters of(List<String> requestedOutputs) {

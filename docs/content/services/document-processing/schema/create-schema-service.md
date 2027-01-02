@@ -247,21 +247,14 @@ System.out.println("Extracted Data:\n" + extractedData);
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove a schema creation job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels a schema creation job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-CreateSchemaResponse response = service.uploadAndStartCreateSchema(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    CreateSchemaDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. The overload with delete parameters supports per-call scope overrides.
 
 > Deleting a non-existent ID returns `false`.
 

@@ -102,12 +102,14 @@ public class TextProcessingApiRoundTripTest {
                 "project_id": "project-id",
                 "document_reference": {"type": "container", "location": {"path": "invoice.pdf"}},
                 "results_reference": {"type": "container", "location": {"path": "output/"}},
-                "parameters": {"requested_outputs": ["plain_text"], "semantic_config": {"schemas": [%s]}},
+                "parameters": {"requested_outputs": ["plain_text", "tables_json"], "output_tokens_and_bbox": true,
+                    "semantic_config": {"schemas": [%s]}},
                 "custom": {"job": "example"}
             }
             """.formatted(SCHEMA), TextExtractionRequest.class);
 
-        assertEquals(List.of("plain_text"), request.parameters().requestedOutputs());
+        assertEquals(List.of("plain_text", "tables_json"), request.parameters().requestedOutputs());
+        assertEquals(Boolean.TRUE, request.parameters().outputTokensAndBbox());
     }
 
     @Test

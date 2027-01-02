@@ -239,21 +239,14 @@ service.deleteFile(BUCKET_NAME, "invoice.pdf");
 
 ### Managing Requests
 
-Use `deleteRequest` to cancel or remove a classification job. Pass `hardDelete(true)` to also remove the job metadata:
+`cancelRequest(id)` cancels a classification job and retains its metadata. `deleteRequestPermanently(id)` also removes the job metadata.
 
 ```java
-TextClassificationResponse response = service.uploadAndStartClassification(new File("invoice.pdf"));
-
-boolean deleted = service.deleteRequest(
-    response.metadata().id(),
-    TextClassificationDeleteParameters.builder()
-        .hardDelete(true)
-        .build()
-);
-
-System.out.println("Deleted: " + deleted);
-// → Deleted: true
+boolean cancelled = service.cancelRequest(jobId);
+boolean deleted = service.deleteRequestPermanently(jobId);
 ```
+
+Both return `false` when the job is missing. `deleteRequest(id)` retains its cancellation behavior. Use the overload with delete parameters and `hardDelete(true)` to permanently delete a job with a per-call scope override.
 
 > Deleting a non-existent ID returns `false`.
 

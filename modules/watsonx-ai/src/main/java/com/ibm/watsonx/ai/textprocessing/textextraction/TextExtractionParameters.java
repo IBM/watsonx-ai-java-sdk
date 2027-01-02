@@ -50,6 +50,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
     private final String createEmbeddedImages;
     private final Integer outputDpi;
     private final Boolean outputTokens;
+    private final Boolean outputTokensAndBbox;
     private final String kvpMode;
     private final TextExtractionSemanticConfig semanticConfig;
     private final boolean removeUploadedFile;
@@ -63,7 +64,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
     private TextExtractionParameters(Builder builder) {
         super(builder);
         this.requestedOutputs = isNull(builder.requestedOutputs) || builder.requestedOutputs.isEmpty()
-            ? List.of(Type.MD.value)
+            ? List.of(Type.PLAIN_TEXT.value)
             : List.copyOf(builder.requestedOutputs);
         this.mode = builder.mode;
         this.ocrMode = builder.ocrMode;
@@ -72,6 +73,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
         this.createEmbeddedImages = builder.createEmbeddedImages;
         this.outputDpi = builder.outputDpi;
         this.outputTokens = builder.outputTokens;
+        this.outputTokensAndBbox = builder.outputTokensAndBbox;
         this.kvpMode = builder.kvpMode;
         this.semanticConfig = builder.semanticConfig;
         this.removeUploadedFile = builder.removeUploadedFile;
@@ -153,6 +155,15 @@ public final class TextExtractionParameters extends WatsonxParameters {
      */
     public Boolean outputTokens() {
         return outputTokens;
+    }
+
+    /**
+     * Gets whether to output tokens together with their bounding boxes.
+     *
+     * @return true to include tokens with bounding boxes, or {@code null} if unspecified
+     */
+    public Boolean outputTokensAndBbox() {
+        return outputTokensAndBbox;
     }
 
     /**
@@ -261,6 +272,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
             createEmbeddedImages(),
             outputDpi(),
             outputTokens(),
+            outputTokensAndBbox(),
             kvpMode(),
             semanticConfig
         );
@@ -298,6 +310,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
         private String createEmbeddedImages;
         private Integer outputDpi;
         private Boolean outputTokens;
+        private Boolean outputTokensAndBbox;
         private String kvpMode;
         private TextExtractionSemanticConfig semanticConfig;
         private boolean removeUploadedFile = false;
@@ -403,12 +416,22 @@ public final class TextExtractionParameters extends WatsonxParameters {
         }
 
         /**
-         * Enables or disables output of tokens and bounding boxes.
+         * Enables or disables output of tokens.
          *
-         * @param outputTokens true to output tokens and bounding boxes, false otherwise
+         * @param outputTokens true to output tokens, false otherwise
          */
         public Builder outputTokens(boolean outputTokens) {
             this.outputTokens = outputTokens;
+            return this;
+        }
+
+        /**
+         * Enables or disables output of tokens together with their bounding boxes.
+         *
+         * @param outputTokensAndBbox true to include tokens with bounding boxes, false otherwise
+         */
+        public Builder outputTokensAndBbox(boolean outputTokensAndBbox) {
+            this.outputTokensAndBbox = outputTokensAndBbox;
             return this;
         }
 
@@ -554,7 +577,8 @@ public final class TextExtractionParameters extends WatsonxParameters {
         HTML("html"),
         MD("md"),
         PLAIN_TEXT("plain_text"),
-        PAGE_IMAGES("page_images");
+        PAGE_IMAGES("page_images"),
+        TABLES_JSON("tables_json");
 
         private final String value;
 
@@ -627,6 +651,7 @@ public final class TextExtractionParameters extends WatsonxParameters {
         result = prime * result + ((createEmbeddedImages == null) ? 0 : createEmbeddedImages.hashCode());
         result = prime * result + ((outputDpi == null) ? 0 : outputDpi.hashCode());
         result = prime * result + ((outputTokens == null) ? 0 : outputTokens.hashCode());
+        result = prime * result + ((outputTokensAndBbox == null) ? 0 : outputTokensAndBbox.hashCode());
         result = prime * result + ((kvpMode == null) ? 0 : kvpMode.hashCode());
         result = prime * result + ((semanticConfig == null) ? 0 : semanticConfig.hashCode());
         result = prime * result + (removeUploadedFile ? 1231 : 1237);
@@ -686,6 +711,11 @@ public final class TextExtractionParameters extends WatsonxParameters {
                 return false;
         } else if (!outputTokens.equals(other.outputTokens))
             return false;
+        if (outputTokensAndBbox == null) {
+            if (other.outputTokensAndBbox != null)
+                return false;
+        } else if (!outputTokensAndBbox.equals(other.outputTokensAndBbox))
+            return false;
         if (kvpMode == null) {
             if (other.kvpMode != null)
                 return false;
@@ -733,7 +763,8 @@ public final class TextExtractionParameters extends WatsonxParameters {
         return "TextExtractionParameters [projectId=" + projectId + ", spaceId=" + spaceId + ", transactionId=" + transactionId
             + ", requestedOutputs=" + requestedOutputs + ", mode=" + mode + ", ocrMode=" + ocrMode + ", languages=" + languages
             + ", autoRotationCorrection=" + autoRotationCorrection + ", createEmbeddedImages=" + createEmbeddedImages + ", outputDpi=" + outputDpi
-            + ", outputTokens=" + outputTokens + ", kvpMode=" + kvpMode + ", semanticConfig=" + semanticConfig + ", removeUploadedFile="
+            + ", outputTokens=" + outputTokens + ", outputTokensAndBbox=" + outputTokensAndBbox + ", kvpMode=" + kvpMode + ", semanticConfig="
+            + semanticConfig + ", removeUploadedFile="
             + removeUploadedFile + ", removeOutputFile=" + removeOutputFile + ", outputFileName=" + outputFileName + ", documentReference="
             + documentReference + ", resultReference=" + resultReference + ", custom=" + custom + ", timeout=" + timeout + "]";
     }

@@ -5,6 +5,7 @@
 package com.ibm.watsonx.ai.textprocessing.textclassification;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -518,6 +519,21 @@ public class TextClassificationTest extends AbstractWatsonxTest {
             .build();
 
         assertTrue(classificationService.deleteRequest("id", parameters));
+    }
+
+    @Test
+    void should_distinguish_cancel_from_permanent_deletion_for_classification() {
+
+        watsonxServer.stubFor(delete(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .willReturn(aResponse().withStatus(204)));
+
+        assertTrue(classificationService.cancelRequest("id"));
+        assertTrue(classificationService.deleteRequestPermanently("id"));
+
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .withQueryParam("hard_delete", absent()));
+        watsonxServer.verify(1, deleteRequestedFor(urlPathEqualTo("/ml/v1/text/classifications/id"))
+            .withQueryParam("hard_delete", equalTo("true")));
     }
 
     @Test
