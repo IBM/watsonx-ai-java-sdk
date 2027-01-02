@@ -30,7 +30,7 @@ import com.ibm.watsonx.ai.textprocessing.DocumentReference;
 import com.ibm.watsonx.ai.textprocessing.Status;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageFactory;
 import com.ibm.watsonx.ai.textprocessing.storage.StorageOperations;
-import com.ibm.watsonx.ai.textprocessing.storage.internal.LoadingCache;
+import com.ibm.watsonx.ai.textprocessing.storage.internal.ContainerStorage;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationResponse.ClassificationResult;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationRestClient.DeleteClassificationRequest;
 import com.ibm.watsonx.ai.textprocessing.textclassification.TextClassificationRestClient.FetchClassificationDetailsRequest;
@@ -66,8 +66,7 @@ public class TextClassificationService extends ScopedService {
     private final String cosUrl;
     private final DocumentReference documentReference;
     private final TextClassificationRestClient client;
-    private final LoadingCache<String, StorageOperations> cosServiceCache = new LoadingCache<>();
-    private final ProjectService lazyProjectService;
+    private final ContainerStorage containerStorage;
     private final Authenticator authenticator;
     private final Authenticator cosAuthenticator;
 
@@ -82,7 +81,8 @@ public class TextClassificationService extends ScopedService {
         documentReference = requireNonNull(builder.documentReference, "documentReference value cannot be null");
         authenticator = builder.authenticator();
         cosAuthenticator = builder.cosAuthenticator;
-        lazyProjectService = builder.projectService;
+        containerStorage = new ContainerStorage(builder.projectService, baseUrl, builder.platformUrl, cosUrl, authenticator, cosAuthenticator,
+            httpClient, timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
         client = TextClassificationRestClient.builder()
             .cosUrl(cosUrl)
             .baseUrl(baseUrl)
@@ -457,7 +457,7 @@ public class TextClassificationService extends ScopedService {
     }
 
     private StorageOperations getOrResolveCosService() {
-        return getOrResolveCosService(this.projectId);
+        return containerStorage.get(projectId, spaceId);
     }
 
     private StorageOperations getOrResolveCosService(CosReference cosRef) {
@@ -465,68 +465,9 @@ public class TextClassificationService extends ScopedService {
             timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
     }
 
-    private StorageOperations getOrResolveCosService(String effectiveProjectId) {
-        if (effectiveProjectId == null)
-            throw new IllegalStateException(
-                "ContainerReference storage requires a projectId - spaceId alone is not supported for container uploads.");
-
-        return cosServiceCache.get(effectiveProjectId, projectId -> {
-            boolean wasInterrupted = Thread.interrupted();
-            try {
-                return resolveCosServiceForProject(projectId);
-            } finally {
-                if (wasInterrupted)
-                    Thread.currentThread().interrupt();
-            }
-        });
-    }
-
-    private String resolveEffectiveProjectId(TextClassificationParameters parameters) {
-        if (parameters != null && (parameters.projectId() != null || parameters.spaceId() != null))
-            return parameters.projectId();
-        return this.projectId;
-    }
-
-    private StorageOperations resolveCosServiceForProject(String projectId) {
-        ProjectService ps = lazyProjectService;
-
-        if (ps == null) {
-
-            var region = CloudRegion.fromMlEndpoint(baseUrl).orElseThrow(() -> new IllegalStateException(
-                "ContainerReference storage requires a ProjectService or a known CloudRegion. "
-                    + "Either pass projectService(ProjectService) on the builder, "
-                    + "or use baseUrl(CloudRegion) so the project storage can be resolved automatically."));
-
-            var psBuilder = ProjectService.builder()
-                .baseUrl(region.wxEndpoint().replace("/wx", ""))
-                .authenticator(authenticator)
-                .httpClient(httpClient)
-                .timeout(timeout)
-                .logRequests(logRequests)
-                .logResponses(logResponses)
-                .verifySsl(verifySsl);
-
-            if (requestLogger != null)
-                psBuilder.logRequests(requestLogger, requestLogLevel);
-
-            if (responseLogger != null)
-                psBuilder.logResponses(responseLogger, responseLogLevel);
-
-            ps = psBuilder.build();
-        }
-
-        var props = ps.findProject(projectId)
-            .orElseThrow(() -> new IllegalStateException("Project not found: " + projectId))
-            .storage()
-            .properties();
-
-        var resolvedUrl = props.endpointUrl().endsWith("/")
-            ? props.endpointUrl().substring(0, props.endpointUrl().length() - 1)
-            : props.endpointUrl();
-
-        var resolvedBucket = props.bucketName();
-        return StorageFactory.cos(resolvedUrl, resolvedBucket, authenticator, cosAuthenticator, httpClient,
-            timeout, logRequests, logResponses, requestLogger, requestLogLevel, responseLogger, responseLogLevel, verifySsl);
+    private StorageOperations resolveContainerStorage(TextClassificationParameters parameters) {
+        var scope = resolveProjectSpace(parameters);
+        return containerStorage.get(scope.projectId(), scope.spaceId());
     }
 
     private TextClassificationResponse fetchClassificationRequest(String requestId, String id, TextClassificationFetchParameters parameters,
@@ -569,7 +510,9 @@ public class TextClassificationService extends ScopedService {
         requireNonNull(is, "is value cannot be null");
         requireNonNull(fileName, "fileName value cannot be null");
 
-        return resolveUploadStorage(parameters, waitForClassification).upload(requestId, is, fileName);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var path = effectiveDoc.resolveFilePath(fileName);
+        return resolveUploadStorage(effectiveDoc, parameters, waitForClassification).upload(requestId, is, path);
     }
 
     private boolean upload(String requestId, File file, TextClassificationParameters parameters, boolean waitForClassification)
@@ -578,23 +521,25 @@ public class TextClassificationService extends ScopedService {
         requireNonNull(file, "file value cannot be null");
         if (!file.exists() || !file.canRead())
             throw new FileNotFoundException(file.toString());
-        return resolveUploadStorage(parameters, waitForClassification).upload(requestId, file);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var path = effectiveDoc.resolveFilePath(file.getName());
+        return resolveUploadStorage(effectiveDoc, parameters, waitForClassification).upload(requestId, file, path);
     }
 
-    private StorageOperations resolveUploadStorage(TextClassificationParameters parameters, boolean waitForClassification) {
+    private DocumentReference resolveDocumentReference(TextClassificationParameters parameters) {
+        return requireNonNullElse(parameters == null ? null : parameters.documentReference(), documentReference);
+    }
+
+    private StorageOperations resolveUploadStorage(DocumentReference effectiveDoc, TextClassificationParameters parameters,
+        boolean waitForClassification) {
         boolean removeUploadedFile = nonNull(parameters) && parameters.isRemoveUploadedFile();
 
         if (!waitForClassification && removeUploadedFile)
             throw new IllegalArgumentException(
                 "The asynchronous version of startClassification doesn't allow the use of the \"removeUploadedFile\" parameter");
 
-        DocumentReference effectiveDoc = requireNonNullElse(
-            parameters != null ? parameters.documentReference() : null,
-            this.documentReference
-        );
-
         if (effectiveDoc instanceof ContainerReference)
-            return getOrResolveCosService(resolveEffectiveProjectId(parameters));
+            return resolveContainerStorage(parameters);
 
         if (!(effectiveDoc instanceof CosReference cosRef))
             throw new UnsupportedOperationException(
@@ -617,7 +562,7 @@ public class TextClassificationService extends ScopedService {
         String projectId = null;
         String spaceId = null;
         boolean removeUploadedFile = false;
-        DocumentReference documentReference = this.documentReference;
+        var documentReference = resolveDocumentReference(parameters);
         Parameters params = null;
         Map<String, Object> custom = null;
         Duration timeout = this.timeout;
@@ -627,7 +572,6 @@ public class TextClassificationService extends ScopedService {
             removeUploadedFile = parameters.isRemoveUploadedFile();
             projectId = parameters.projectId();
             spaceId = parameters.spaceId();
-            documentReference = requireNonNullElse(parameters.documentReference(), this.documentReference);
             params = parameters.toParameters();
             custom = parameters.custom();
             timeout = requireNonNullElse(parameters.timeout(), timeout);
@@ -647,10 +591,11 @@ public class TextClassificationService extends ScopedService {
             throw new IllegalStateException(
                 "cosUrl must be set on the service builder when using a CosReference document reference.");
 
+        var sourcePath = removeUploadedFile ? documentReference.resolveFilePath(path) : documentReference.resolvePath(path);
         var textClassificationRequest = new TextClassificationRequest(
             projectId,
             spaceId,
-            documentReference.toDataReference(path),
+            documentReference.toDataReference(sourcePath),
             params,
             custom
         );
@@ -666,7 +611,7 @@ public class TextClassificationService extends ScopedService {
             return response;
 
         var pollingBudget = timeout;
-        var polling = Polling.start(pollingBudget, () -> classificationTimeout(path, pollingBudget));
+        var polling = Polling.start(pollingBudget, () -> classificationTimeout(sourcePath, pollingBudget));
         String processId = response.metadata().id();
 
         try {
@@ -692,13 +637,13 @@ public class TextClassificationService extends ScopedService {
             return response;
         } catch (InterruptedException e) {
             try {
-                cleanUpAfterAbortedClassification(processId, requestId, path, parameters);
+                cleanUpAfterAbortedClassification(processId, requestId, sourcePath, parameters);
             } finally {
                 Thread.currentThread().interrupt();
             }
             throw new TextClassificationException("interrupted", e.getMessage(), e);
         } catch (TextClassificationException | RuntimeException e) {
-            cleanUpAfterAbortedClassification(processId, requestId, path, parameters);
+            cleanUpAfterAbortedClassification(processId, requestId, sourcePath, parameters);
             throw e;
         }
     }
@@ -738,18 +683,19 @@ public class TextClassificationService extends ScopedService {
         if (isNull(parameters) || !parameters.isRemoveUploadedFile())
             return;
 
-        var effectiveDoc = requireNonNullElse(parameters.documentReference(), this.documentReference);
+        var effectiveDoc = resolveDocumentReference(parameters);
+        var sourcePath = effectiveDoc.resolveFilePath(path);
         try {
             if (effectiveDoc instanceof CosReference cosRef)
-                client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), path))
+                client.deleteFileAsync(DeleteFileRequest.of(requestId, cosRef.bucket(), sourcePath))
                     .exceptionally(ex -> {
-                        logger.warn("Async COS delete failed for {}: {}", path, ex.getMessage());
+                        logger.warn("Async COS delete failed for {}: {}", sourcePath, ex.getMessage());
                         return false;
                     });
             else if (effectiveDoc instanceof ContainerReference)
-                getOrResolveCosService(resolveEffectiveProjectId(parameters)).deleteFileAsync(requestId, path);
+                resolveContainerStorage(parameters).deleteFileAsync(requestId, sourcePath);
         } catch (Exception e) {
-            logger.warn("Failed to delete uploaded file {}: {}", path, e.getMessage(), e);
+            logger.warn("Failed to delete uploaded file {}: {}", sourcePath, e.getMessage(), e);
         }
     }
 
@@ -800,6 +746,7 @@ public class TextClassificationService extends ScopedService {
         private Authenticator cosAuthenticator;
         private DocumentReference documentReference;
         private ProjectService projectService;
+        private String platformUrl;
 
         private Builder() {}
 
@@ -879,6 +826,16 @@ public class TextClassificationService extends ScopedService {
          */
         public Builder projectService(ProjectService projectService) {
             this.projectService = projectService;
+            return this;
+        }
+
+        /**
+         * Sets the data platform base URL used to look up project and space container storage for a custom ML endpoint.
+         *
+         * @param platformUrl platform API URL without an API path
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
             return this;
         }
 

@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import com.ibm.watsonx.ai.WatsonxParameters;
 import com.ibm.watsonx.ai.textprocessing.CosReference;
+import com.ibm.watsonx.ai.textprocessing.DocumentReference;
 import com.ibm.watsonx.ai.textprocessing.Language;
 import com.ibm.watsonx.ai.textprocessing.Mode;
 import com.ibm.watsonx.ai.textprocessing.OcrMode;
@@ -43,7 +44,7 @@ public final class CreateSchemaParameters extends WatsonxParameters {
     private final Integer maxPagesToProcess;
     private final CreateSchemaSemanticConfig semanticConfig;
     private final boolean removeUploadedFile;
-    private final CosReference documentReference;
+    private final DocumentReference documentReference;
     private final Duration timeout;
 
     private CreateSchemaParameters(Builder builder) {
@@ -147,7 +148,7 @@ public final class CreateSchemaParameters extends WatsonxParameters {
      *
      * @return the document reference
      */
-    public CosReference documentReference() {
+    public DocumentReference documentReference() {
         return documentReference;
     }
 
@@ -216,7 +217,7 @@ public final class CreateSchemaParameters extends WatsonxParameters {
         private Integer maxPagesToProcess;
         private CreateSchemaSemanticConfig semanticConfig;
         private boolean removeUploadedFile;
-        private CosReference documentReference;
+        private DocumentReference documentReference;
         private Duration timeout;
 
         private Builder() {}
@@ -330,6 +331,15 @@ public final class CreateSchemaParameters extends WatsonxParameters {
          * @param documentReference the document reference
          */
         public Builder documentReference(CosReference documentReference) {
+            return documentReference((DocumentReference) documentReference);
+        }
+
+        /**
+         * Overrides the service's input document location with a COS connection or managed container.
+         *
+         * @param documentReference the input document location
+         */
+        public Builder documentReference(DocumentReference documentReference) {
             this.documentReference = documentReference;
             return this;
         }

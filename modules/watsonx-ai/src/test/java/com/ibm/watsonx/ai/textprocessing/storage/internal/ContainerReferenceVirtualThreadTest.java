@@ -79,7 +79,7 @@ class ContainerReferenceVirtualThreadTest {
         try (var recording = new Recording()) {
             var auth = new LocalAuthenticator();
             var projects = ProjectService.builder().baseUrl(baseUrl).authenticator(auth).timeout(Duration.ofSeconds(5)).build();
-            var container = ContainerReference.container();
+            var container = ContainerReference.of();
             var extraction = TextExtractionService.builder().baseUrl(baseUrl).authenticator(auth).projectId("project")
                 .documentReference(container).resultReference(container).projectService(projects).build();
             var classification = TextClassificationService.builder().baseUrl(baseUrl).authenticator(auth).projectId("project")

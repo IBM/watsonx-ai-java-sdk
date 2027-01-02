@@ -296,7 +296,7 @@ public class TextClassificationServiceIT extends DocumentFixturesTest {
             .baseUrl(URL)
             .apiKey(API_KEY)
             .projectId(PROJECT_ID)
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .timeout(Duration.ofMinutes(5))
             .logRequests(true)
             .logResponses(true)

@@ -60,7 +60,7 @@ public class DataReferenceRoundTripTest {
     @Test
     void should_produce_container_data_reference_using_objectName_when_path_free() throws Exception {
 
-        var ref = ContainerReference.container();
+        var ref = ContainerReference.of();
         assertNull(ref.path());
 
         var dataRef = ref.toDataReference("invoices/q1.pdf");
@@ -79,7 +79,7 @@ public class DataReferenceRoundTripTest {
 
     @Test
     void should_reject_path_free_container_reference_without_object_name() {
-        assertThrows(NullPointerException.class, () -> ContainerReference.container().toDataReference(null));
+        assertThrows(NullPointerException.class, () -> ContainerReference.of().toDataReference(null));
     }
 
     @Test

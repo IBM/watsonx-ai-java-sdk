@@ -2300,8 +2300,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -2545,8 +2545,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
 
@@ -2575,8 +2575,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
 
@@ -2644,8 +2644,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
                 .withBody(RESPONSE)));
 
         TextExtractionParameters parameters = TextExtractionParameters.builder()
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         var file = new File(ClassLoader.getSystemResource(FILE_NAME).toURI());
@@ -2696,8 +2696,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -2911,8 +2911,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/extractions"))
@@ -2969,8 +2969,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -3027,8 +3027,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             }""";
 
         var parameters = TextExtractionParameters.builder()
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/extractions"))
@@ -3074,8 +3074,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         var parameters = TextExtractionParameters.builder()
@@ -3121,8 +3121,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         var parameters = TextExtractionParameters.builder()
@@ -3168,8 +3168,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build();
 
         var parameters = TextExtractionParameters.builder()
@@ -3230,8 +3230,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -3257,6 +3257,96 @@ public class TextExtractionTest extends AbstractWatsonxTest {
         watsonxServer.verify(getRequestedFor(urlPathEqualTo("/ml/v1/text/extractions/" + PROCESS_EXTRACTION_ID)));
         cosServer.verify(1, getRequestedFor(urlPathEqualTo("/" + BUCKET_NAME + "/invoices/q1.txt")));
         watsonxServer.verify(0, getRequestedFor(urlPathEqualTo("/ml/v1/files")));
+    }
+
+    @Test
+    void should_upload_and_read_space_container_files_using_the_space_bucket() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+        watsonxServer.stubFor(get(urlEqualTo("/v2/spaces/my-space?include=everything"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("""
+                {"entity": {"storage": {"type": "bmcos_object_storage", "properties": {
+                    "endpoint_url": "https://example.invalid", "bucket_name": "space-bucket"
+                }}}}
+                """)));
+        cosServer.stubFor(put("/space-bucket/report.pdf").willReturn(aResponse().withStatus(200)));
+        cosServer.stubFor(get("/space-bucket/report.txt").willReturn(aResponse().withStatus(200).withBody("Report")));
+
+        var platformUrl = "http://localhost:" + watsonxServer.getPort();
+        var service = TextExtractionService.builder()
+            .baseUrl(platformUrl)
+            .platformUrl(platformUrl)
+            .cosUrl("http://localhost:" + cosServer.getPort())
+            .authenticator(mockAuthenticator)
+            .spaceId("my-space")
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
+            .build();
+
+        assertTrue(service.uploadFile(new ByteArrayInputStream(new byte[] { 1 }), "report.pdf"));
+        assertEquals("Report", service.readFile(null, "report.txt"));
+        watsonxServer.verify(1, getRequestedFor(urlPathEqualTo("/v2/spaces/my-space")));
+    }
+
+    @Test
+    void should_use_the_fixed_input_path_and_the_server_output_path() throws Exception {
+        when(mockAuthenticator.token()).thenReturn("token");
+        when(mockAuthenticator.tokenAsync()).thenReturn(completedFuture("token"));
+        var projectService = mock(ProjectService.class);
+        var storage = new ProjectStorage("bmcos_object_storage", null, new ProjectStorageProperties("project-bucket", null,
+            "http://localhost:" + cosServer.getPort(), null));
+        when(projectService.findProject("project-id")).thenReturn(Optional.of(Project.builder().storage(storage).build()));
+        var service = TextExtractionService.builder()
+            .baseUrl("http://localhost:" + watsonxServer.getPort())
+            .projectId("project-id")
+            .authenticator(mockAuthenticator)
+            .documentReference(ContainerReference.of("fixed/report.pdf"))
+            .resultReference(ContainerReference.of())
+            .projectService(projectService)
+            .build();
+        watsonxServer.stubFor(post(urlPathEqualTo("/ml/v1/text/extractions"))
+            .withRequestBody(equalToJson("""
+                {"project_id": "project-id", "document_reference": {
+                    "type": "container", "location": {"path": "fixed/report.pdf"}
+                }, "results_reference": {"type": "container", "location": {"path": "fixed/report.txt"}},
+                "parameters": {"requested_outputs": ["plain_text"]}}
+                """))
+            .willReturn(aResponse().withStatus(201).withBody("""
+                {"metadata": {"id": "job-id"}, "entity": {"results": {"status": "completed"},
+                    "results_reference": {"type": "container", "location": {"path": "server/report.txt"}}}}
+                """)));
+        var fixedObject = "/project-bucket/fixed/report.pdf";
+        var actualResult = "/project-bucket/server/report.txt";
+        var otherObject = "/project-bucket/caller.pdf";
+        cosServer.stubFor(put(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(200)));
+        cosServer.stubFor(delete(urlEqualTo(fixedObject)).willReturn(aResponse().withStatus(204)));
+        cosServer.stubFor(get(urlEqualTo(actualResult)).willReturn(aResponse().withStatus(200).withBody("Extracted content")));
+        cosServer.stubFor(delete(urlEqualTo(actualResult)).willReturn(aResponse().withStatus(204)));
+        var parameters = TextExtractionParameters.builder().removeUploadedFile(true).removeOutputFile(true).build();
+
+        var result = service.uploadExtractAndFetch(new ByteArrayInputStream(new byte[] { 1 }), "caller.pdf", parameters);
+
+        assertEquals("Extracted content", result);
+        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo(fixedObject)), 1);
+        waitForRequests(cosServer, deleteRequestedFor(urlEqualTo(actualResult)), 1);
+        cosServer.verify(1, putRequestedFor(urlEqualTo(fixedObject)));
+        cosServer.verify(0, putRequestedFor(urlEqualTo(otherObject)));
+        cosServer.verify(0, deleteRequestedFor(urlEqualTo(otherObject)));
+        cosServer.verify(0, getRequestedFor(urlEqualTo("/project-bucket/fixed/report.txt")));
+    }
+
+    @Test
+    void should_reject_automatic_cleanup_for_the_same_source_and_output_path() {
+        var service = TextExtractionService.builder()
+            .baseUrl("http://localhost:" + watsonxServer.getPort())
+            .projectId("project-id")
+            .authenticator(mockAuthenticator)
+            .documentReference(ContainerReference.of("fixed/report.txt"))
+            .resultReference(ContainerReference.of())
+            .build();
+
+        var parameters = TextExtractionParameters.builder().removeUploadedFile(true).build();
+        assertThrows(IllegalArgumentException.class, () -> service.extractAndFetch("caller.pdf", parameters));
+        watsonxServer.verify(0, postRequestedFor(urlPathEqualTo("/ml/v1/text/extractions")));
     }
 
     @Test
@@ -3293,8 +3383,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build());
         var service = holder[0];
@@ -3314,8 +3404,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build());
 
         var ex = assertThrows(IllegalStateException.class,
@@ -3381,8 +3471,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build());
 
         var file = new File(ClassLoader.getSystemResource(FILE_NAME).toURI());
@@ -3403,8 +3493,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .build());
 
         var ex = assertThrows(IllegalStateException.class,
@@ -3504,8 +3594,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -3575,8 +3665,8 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .baseUrl("http://localhost:%s".formatted(watsonxServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
-            .resultReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
+            .resultReference(ContainerReference.of())
             .projectService(mockProjectService)
             .build();
 
@@ -3660,7 +3750,7 @@ public class TextExtractionTest extends AbstractWatsonxTest {
             .cosUrl("http://localhost:%s".formatted(cosServer.getPort()))
             .authenticator(mockAuthenticator)
             .projectId("projectid")
-            .documentReference(ContainerReference.container())
+            .documentReference(ContainerReference.of())
             .resultReference(CosReference.of("<connection_id>", BUCKET_NAME))
             .projectService(mockProjectService)
             .build();
