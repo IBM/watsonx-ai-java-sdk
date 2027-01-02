@@ -83,9 +83,9 @@ BatchService batchService = BatchService.builder()
 | `baseUrl` | String/CloudRegion | Yes | watsonx.ai service base URL |
 | `endpoint` | String | Yes | Default API endpoint for batch inference (e.g., `/v1/chat/completions`) |
 | `fileService` | FileService | Conditional | Required when submitting via file upload or using `submitAndFetch()` |
-| `removeUploadedFile` | Boolean | No | Request asynchronous deletion of the input after processing (default: true). Can be overridden per `BatchCreateRequest` |
+| `removeUploadedFile` | Boolean | No | Request asynchronous deletion of the input after processing. The default deletes files uploaded during submission and retains files submitted by ID. Can be overridden per `BatchCreateRequest` |
 | `removeOutputFile` | Boolean | No | Request asynchronous deletion of the output after processing (default: true). Can be overridden per `BatchCreateRequest` |
-| `timeout` | Duration | No | Request and polling timeout (default: 60 seconds) |
+| `timeout` | Duration | No | Request timeout and default polling budget (default: 60 seconds) |
 | `logRequests` | Boolean | No | Enable request logging (default: false) |
 | `logResponses` | Boolean | No | Enable response logging (default: false) |
 | `httpClient` | HttpClient | No | Custom HTTP client |
@@ -112,7 +112,11 @@ Input files must be in [JSONL](https://jsonlines.org/) format, with one JSON obj
 
 ### Submit and Fetch Results
 
-`submitAndFetch()` uploads the file, submits the job, polls until completion, and returns the deserialized results. It requires a `FileService` to be configured on the builder.
+`submitAndFetch()` uploads the file, submits the job, polls until completion, and returns the deserialized results. It requires a `FileService` to be configured on the builder and a completed batch with an output file.
+
+Batch file overloads open the input as a stream. With the default `FileService`, the stream is staged in a temporary file so each upload retry can send the complete body.
+
+The polling budget starts after submission and can be set per job with `BatchCreateRequest.Builder.timeout(...)`. Response body reads use the separate HTTP idle timeout configured by `WATSONX_HTTP_READ_TIMEOUT_MS`. A poll can finish reading the response after its budget expires.
 
 **From a Path:**
 
@@ -129,11 +133,12 @@ results.forEach(r ->
 **From an InputStream:**
 
 ```java
-InputStream is = new FileInputStream("requests.jsonl");
-List<BatchResult<ChatResponse>> results = batchService.submitAndFetch(is, "requests.jsonl", ChatResponse.class);
+try (InputStream input = Files.newInputStream(Path.of("requests.jsonl"))) {
+    List<BatchResult<ChatResponse>> results = batchService.submitAndFetch(input, "requests.jsonl", ChatResponse.class);
+}
 ```
 
-**From a pre-uploaded `file_id`** - when you have already uploaded the file via `FileService`:
+**From a pre-uploaded `file_id`**
 
 ```java
 FileData fileData = fileService.upload(Path.of("requests.jsonl"));
@@ -146,9 +151,29 @@ List<BatchResult<ChatResponse>> results = batchService.submitAndFetch(
 );
 ```
 
+`submitAndFetch()` retains a file supplied by ID by default. Set `removeUploadedFile(true)` on `BatchCreateRequest` to request its deletion after processing.
+
+### Inspecting Batch Details and Partial Failures
+
+`submitAndFetchWithDetails()` returns a `BatchOutput<T>` with the terminal `BatchData` and any available results. Use the batch status and request counts to check for partial failures. If the batch produces no output file, the results list is empty.
+
+```java
+var output = batchService.submitAndFetchWithDetails(
+    Path.of("requests.jsonl"), null, ChatResponse.class);
+
+var batch = output.batch();
+var results = output.results();
+
+if (batch.errorFileId() != null) {
+    String failedRequests = fileService.retrieve(batch.errorFileId());
+}
+```
+
+The error file remains available after the helper returns. Use the same project or space for `FileService.retrieve()` as for the batch. `removeOutputFile(false)` also retains the output file after parsing. For batches built from chat requests, `submitChatRequestsAndFetchWithDetails()` returns the same details and orders results by input position.
+
 ### Batch Chat Requests
 
-`submitChatRequestsAndFetch()` is a higher-level convenience method that accepts a list of `ChatRequest` objects directly, builds the JSONL input internally, and returns results in the **same order as the input list**.
+`submitChatRequestsAndFetch()` builds JSONL from a list of `ChatRequest` objects and returns available results in input order. The SDK assigns each request a numeric `custom_id` equal to its zero-based position. Invalid or duplicate IDs in the output raise an error before automatic file cleanup.
 
 ```java
 var parameters = ChatParameters.builder()

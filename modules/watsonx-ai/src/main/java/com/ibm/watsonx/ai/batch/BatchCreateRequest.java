@@ -101,7 +101,7 @@ public final class BatchCreateRequest extends WatsonxParameters {
     }
 
     /**
-     * Returns the timeout duration for the batch job request.
+     * Returns the polling budget for the batch job.
      *
      * @return the timeout {@link Duration}
      */
@@ -242,9 +242,9 @@ public final class BatchCreateRequest extends WatsonxParameters {
         }
 
         /**
-         * Sets the timeout duration for the batch job request.
+         * Sets the polling budget after the batch is submitted.
          *
-         * @param timeout the maximum {@link Duration} to wait for the batch job to complete
+         * @param timeout the polling budget
          */
         public Builder timeout(Duration timeout) {
             this.timeout = timeout;
