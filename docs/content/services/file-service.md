@@ -79,7 +79,7 @@ FileService fileService = FileService.builder()
 
 ### Uploading a File
 
-The service accepts a `Path`, a `File`, or an `InputStream`. All uploads default to `Purpose.BATCH`.
+Uploads default to `Purpose.BATCH`. The default client streams `Path` and `File` uploads from disk. Keep the source file unchanged until the upload completes. For an `InputStream`, the client stages the contents in a temporary file so that each HTTP retry sends the complete body. The caller is responsible for closing the input stream.
 
 **From a Path:**
 
@@ -93,23 +93,25 @@ System.out.println(fileData.purpose());  // → batch
 **From an InputStream:**
 
 ```java
-InputStream is = new FileInputStream("mydata.jsonl");
-FileData fileData = fileService.upload(is, "mydata.jsonl");
+try (InputStream input = Files.newInputStream(Path.of("mydata.jsonl"))) {
+    FileData fileData = fileService.upload(input, "mydata.jsonl");
+}
 ```
 
 **With full control via `FileUploadRequest`** - override `project_id`, `space_id`, `purpose`, and `transaction_id`:
 
 ```java
-FileData fileData = fileService.upload(
-    FileUploadRequest.builder()
-        .inputStream(is)
-        .fileName("mydata.jsonl")
-        .purpose(Purpose.BATCH)
-        .projectId("override-project-id")
-        .spaceId("override-space-id")
-        .transactionId("my-transaction-id")
-        .build()
-);
+try (InputStream input = Files.newInputStream(Path.of("mydata.jsonl"))) {
+    FileData fileData = fileService.upload(
+        FileUploadRequest.builder()
+            .inputStream(input)
+            .fileName("mydata.jsonl")
+            .purpose(Purpose.BATCH)
+            .projectId("override-project-id")
+            .spaceId("override-space-id")
+            .transactionId("my-transaction-id")
+            .build());
+}
 ```
 
 ### Listing Files

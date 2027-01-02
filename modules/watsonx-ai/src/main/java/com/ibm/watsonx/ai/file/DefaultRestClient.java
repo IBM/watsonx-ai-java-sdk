@@ -9,13 +9,17 @@ import static com.ibm.watsonx.ai.core.Json.fromJson;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpRequest;
-import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.factory.HttpClientFactory;
 import com.ibm.watsonx.ai.core.http.AsyncHttpClient;
@@ -29,6 +33,7 @@ import com.ibm.watsonx.ai.core.internal.CancellableFutures;
  */
 final class DefaultRestClient extends FileRestClient {
 
+    private static final Logger logger = LoggerFactory.getLogger(DefaultRestClient.class);
     private final SyncHttpClient syncHttpClient;
     private final AsyncHttpClient asyncHttpClient;
 
@@ -43,10 +48,32 @@ final class DefaultRestClient extends FileRestClient {
 
     @Override
     public FileData upload(FileUploadRequest request) {
+        Path temporaryFile = null;
+        try {
+            // A caller-owned stream may be non-repeatable. Snapshot it on disk for the HTTP retries.
+            temporaryFile = Files.createTempFile("watsonx-upload-", ".tmp");
+            try (var output = Files.newOutputStream(temporaryFile)) {
+                request.inputStream().transferTo(output);
+            }
+            return upload(temporaryFile, request);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            if (nonNull(temporaryFile)) {
+                try {
+                    Files.deleteIfExists(temporaryFile);
+                } catch (IOException e) {
+                    logger.warn("Failed to delete temporary upload file", e);
+                }
+            }
+        }
+    }
 
+    @Override
+    FileData upload(Path path, FileUploadRequest request) {
         var multiPartRequest = MultipartBody.builder()
             .addPart("purpose", request.purpose().value())
-            .addInputStream("file", request.fileName(), request.inputStream())
+            .addFile("file", request.fileName(), path)
             .build();
 
         var httpRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/ml/v1/files?version=%s".formatted(version)))
@@ -62,13 +89,9 @@ final class DefaultRestClient extends FileRestClient {
         if (nonNull(request.transactionId()))
             httpRequest.header(TRANSACTION_ID_HEADER, request.transactionId());
 
-        httpRequest
-            .POST(BodyPublishers.ofByteArray(multiPartRequest.body()))
-            .timeout(timeout);
-
         try {
-
-            var httpResponse = syncHttpClient.send(httpRequest.build(), BodyHandlers.ofString());
+            var post = httpRequest.POST(multiPartRequest.bodyPublisher()).timeout(timeout).build();
+            var httpResponse = syncHttpClient.send(post, BodyHandlers.ofString());
             return fromJson(httpResponse.body(), FileData.class);
 
         } catch (InterruptedException e) {

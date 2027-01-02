@@ -4,6 +4,9 @@
  */
 package com.ibm.watsonx.ai.file;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ServiceLoader;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -25,6 +28,21 @@ public abstract class FileRestClient extends WatsonxRestClient {
      * @return a {@link FileData} object representing the uploaded file.
      */
     public abstract FileData upload(FileUploadRequest fileUploadRequest);
+
+    FileData upload(Path path, FileUploadRequest request) {
+        try (var input = Files.newInputStream(path)) {
+            return upload(FileUploadRequest.builder()
+                .inputStream(input)
+                .fileName(request.fileName())
+                .purpose(request.purpose())
+                .projectId(request.projectId())
+                .spaceId(request.spaceId())
+                .transactionId(request.transactionId())
+                .build());
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     /**
      * Returns a list of files that have been uploaded.
