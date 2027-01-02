@@ -12,8 +12,10 @@ import static java.util.Objects.requireNonNullElse;
 import static java.util.Optional.ofNullable;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -89,6 +91,7 @@ public class DeploymentService extends WatsonxService
 
         client = DeploymentRestClient.builder()
             .baseUrl(baseUrl)
+            .platformUrl(builder.platformUrl)
             .version(version)
             .logRequests(logRequests)
             .logResponses(logResponses)
@@ -119,6 +122,34 @@ public class DeploymentService extends WatsonxService
             throw new IllegalArgumentException("Either projectId or spaceId must be provided");
 
         return client.findById(parameters);
+    }
+
+    /**
+     * Validates supplied variable names against the prompt template referenced by the deployment.
+     * <p>
+     * Call this method before inference when template validation is required. It retrieves deployment metadata and, when present, the associated
+     * prompt template. A deployment without an associated template expects no variables.
+     *
+     * @param parameters the deployment ID and project or space context
+     * @param promptVariables the variables to send with the inference request, or {@code null} when none are supplied
+     * @throws IllegalArgumentException if variable names are missing or unexpected
+     * @throws UnsupportedOperationException if a custom deployment client does not support prompt-template retrieval
+     */
+    public void validatePromptVariables(FindByIdRequest parameters, Map<String, ?> promptVariables) {
+        var deployment = findById(parameters);
+        var promptId = ofNullable(deployment.entity()).map(DeploymentResource.DeploymentEntity::promptTemplate)
+            .map(DeploymentResource.SimpleRel::id)
+            .orElse(null);
+        var expected = isNull(promptId) ? Set.<String>of() : client.promptVariableNames(parameters, promptId);
+        var supplied = isNull(promptVariables) ? Set.<String>of() : promptVariables.keySet();
+        if (!expected.equals(supplied)) {
+            var missing = new LinkedHashSet<>(expected);
+            missing.removeAll(supplied);
+            var unexpected = new LinkedHashSet<>(supplied);
+            unexpected.removeAll(expected);
+            throw new IllegalArgumentException("Prompt variables do not match the deployment template. Missing %s. Unexpected %s."
+                .formatted(missing, unexpected));
+        }
     }
 
     @Override
@@ -686,6 +717,7 @@ public class DeploymentService extends WatsonxService
      * Builder class for constructing {@link DeploymentService} instances with configurable parameters.
      */
     public final static class Builder extends WatsonxService.Builder<Builder> {
+        private String platformUrl;
         private MessageInterceptor<DeploymentChatRequest> messageInterceptor;
         private PartialResponseInterceptor<DeploymentChatRequest> partialResponseInterceptor;
         private ToolInterceptor<DeploymentChatRequest> toolInterceptor;
@@ -693,6 +725,17 @@ public class DeploymentService extends WatsonxService
         private List<Tool> defaultTools;
 
         private Builder() {}
+
+        /**
+         * Sets the platform API base URL for prompt-template validation when it differs from the deployment endpoint.
+         *
+         * @param platformUrl the platform API URL without an API path
+         * @return this builder
+         */
+        public Builder platformUrl(String platformUrl) {
+            this.platformUrl = requireNonNull(platformUrl, "platformUrl cannot be null");
+            return this;
+        }
 
         /**
          * Sets the default {@link ChatParameters} that will be applied to all chat requests when no specific parameters are provided.
@@ -812,7 +855,9 @@ public class DeploymentService extends WatsonxService
          * reaches the deployment without triggering the interceptors again.
          */
         private Builder copyWithoutInterceptors() {
-            return new Builder().copyFrom(this).tools(defaultTools);
+            var copy = new Builder().copyFrom(this).tools(defaultTools);
+            copy.platformUrl = platformUrl;
+            return copy;
         }
 
         /**

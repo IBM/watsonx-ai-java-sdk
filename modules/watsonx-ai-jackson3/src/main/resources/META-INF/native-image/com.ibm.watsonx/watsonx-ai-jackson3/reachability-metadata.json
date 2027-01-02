@@ -2481,6 +2481,7 @@
             "java.lang.String",
             "com.ibm.watsonx.ai.deployment.DeploymentResource$Message",
             "com.ibm.watsonx.ai.deployment.DeploymentResource$ApiErrorResponse",
+            "java.util.List",
             "java.util.List"
           ]
         },
@@ -2494,6 +2495,10 @@
         },
         {
           "name": "message",
+          "parameterTypes": []
+        },
+        {
+          "name": "servingUrls",
           "parameterTypes": []
         },
         {
@@ -2739,6 +2744,44 @@
         {
           "name": "id",
           "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.deployment.FindByIdRequest",
+      "methods": [
+        {
+          "name": "attemptActivation",
+          "parameterTypes": []
+        },
+        {
+          "name": "deploymentId",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.ibm.watsonx.ai.deployment.FindByIdRequest$Builder",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "attemptActivation",
+          "parameterTypes": [
+            "java.lang.Boolean"
+          ]
+        },
+        {
+          "name": "build",
+          "parameterTypes": []
+        },
+        {
+          "name": "deploymentId",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
         }
       ]
     },
@@ -4350,6 +4393,12 @@
     },
     {
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$ExtractionTagsThinkMixin"
+    },
+    {
+      "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$FindByIdRequestBuilderMixin"
+    },
+    {
+      "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$FindByIdRequestMixin"
     },
     {
       "type": "com.ibm.watsonx.ai.jackson3.WatsonxJacksonModule$GroundingHintFieldDataMixin"

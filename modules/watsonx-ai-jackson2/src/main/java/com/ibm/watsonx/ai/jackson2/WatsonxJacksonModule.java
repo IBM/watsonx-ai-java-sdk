@@ -63,6 +63,7 @@ import com.ibm.watsonx.ai.chat.model.schema.NumberSchema;
 import com.ibm.watsonx.ai.chat.model.schema.ObjectSchema;
 import com.ibm.watsonx.ai.chat.model.schema.RequiredSchema;
 import com.ibm.watsonx.ai.chat.model.schema.StringSchema;
+import com.ibm.watsonx.ai.deployment.FindByIdRequest;
 import com.ibm.watsonx.ai.detection.BaseDetectionRequest;
 import com.ibm.watsonx.ai.detection.DetectionContextRequest;
 import com.ibm.watsonx.ai.detection.DetectionContextResponse;
@@ -214,6 +215,10 @@ public class WatsonxJacksonModule extends SimpleModule {
         setMixInAnnotation(GroundingHints.Builder.class, GroundingHintsBuilderMixin.class);
         setMixInAnnotation(GroundingHints.FieldData.class, GroundingHintFieldDataMixin.class);
 
+        // --- Deployment Mixin --- //
+        setMixInAnnotation(FindByIdRequest.class, FindByIdRequestMixin.class);
+        setMixInAnnotation(FindByIdRequest.Builder.class, FindByIdRequestBuilderMixin.class);
+
         // --- Time Series Mixin --- //
         setMixInAnnotation(InputSchema.class, InputSchemaMixin.class);
         setMixInAnnotation(InputSchema.Builder.class, InputSchemaBuilderMixin.class);
@@ -334,6 +339,28 @@ public class WatsonxJacksonModule extends SimpleModule {
 
     @JsonPOJOBuilder(withPrefix = "")
     public abstract static class TextGenerationParametersBuilderMixin {}
+
+    @JsonDeserialize(builder = FindByIdRequest.Builder.class)
+    public abstract static class FindByIdRequestMixin {
+
+        @JsonProperty("deployment_id")
+        abstract String deploymentId();
+
+        @JsonProperty("project_id")
+        abstract String projectId();
+
+        @JsonProperty("space_id")
+        abstract String spaceId();
+
+        @JsonProperty("transaction_id")
+        abstract String transactionId();
+
+        @JsonProperty("attempt_activation")
+        abstract Boolean attemptActivation();
+    }
+
+    @JsonPOJOBuilder(withPrefix = "")
+    public abstract static class FindByIdRequestBuilderMixin {}
 
     @JsonDeserialize(builder = TimeSeriesParameters.Builder.class)
     public abstract static class TimeSeriesParametersMixin {

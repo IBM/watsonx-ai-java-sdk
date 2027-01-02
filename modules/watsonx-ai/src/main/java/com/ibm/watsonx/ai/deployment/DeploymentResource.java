@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Represents a deployment resource containing metadata and entity information.
@@ -159,15 +160,40 @@ public record DeploymentResource(ResourceMeta metadata, DeploymentEntity entity)
      * @param message the status message
      * @param failure the error response if failed
      * @param inference the inference endpoints
+     * @param servingUrls the inference URLs returned by earlier deployments
      */
     public record DeploymentStatus(
         String state,
         Message message,
         ApiErrorResponse failure,
-        List<Inference> inference) {
+        List<Inference> inference,
+        List<String> servingUrls) {
 
         public DeploymentStatus {
             inference = isNull(inference) ? null : List.copyOf(inference);
+            servingUrls = isNull(servingUrls) ? null : List.copyOf(servingUrls);
+        }
+
+        /**
+         * Creates a status with structured inference endpoints.
+         *
+         * @param state the deployment state
+         * @param message the status message
+         * @param failure the error response if failed
+         * @param inference the inference endpoints
+         */
+        public DeploymentStatus(String state, Message message, ApiErrorResponse failure, List<Inference> inference) {
+            this(state, message, failure, inference, null);
+        }
+
+        /**
+         * Returns the inference URLs, including the legacy serving URLs when structured endpoints are unavailable.
+         *
+         * @return the inference URLs
+         */
+        public List<String> inferenceUrls() {
+            var urls = isNull(inference) ? List.<String>of() : inference.stream().map(Inference::url).filter(Objects::nonNull).toList();
+            return urls.isEmpty() && servingUrls != null ? servingUrls : urls;
         }
     }
 

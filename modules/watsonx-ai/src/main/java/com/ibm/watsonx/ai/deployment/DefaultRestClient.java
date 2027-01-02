@@ -11,11 +11,15 @@ import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNull;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpResponse.BodySubscribers;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
@@ -24,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.ibm.watsonx.ai.CloudRegion;
 import com.ibm.watsonx.ai.chat.ChatClientContext;
 import com.ibm.watsonx.ai.chat.ChatHandler;
 import com.ibm.watsonx.ai.chat.ChatResponse;
@@ -70,13 +75,10 @@ final class DefaultRestClient extends DeploymentRestClient {
 
         var deploymentId = parameters.deploymentId();
 
-        StringJoiner queryParameters = new StringJoiner("&", "?", "");
+        var queryParameters = scopeQuery(parameters);
 
-        if (nonNull(parameters.projectId()))
-            queryParameters.add("project_id=".concat(parameters.projectId()));
-
-        if (nonNull(parameters.spaceId()))
-            queryParameters.add("space_id=".concat(parameters.spaceId()));
+        if (nonNull(parameters.attemptActivation()))
+            queryParameters.add("attempt_activation=" + parameters.attemptActivation());
 
         queryParameters.add("version=".concat(version));
 
@@ -100,6 +102,48 @@ final class DefaultRestClient extends DeploymentRestClient {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @Override
+    public Set<String> promptVariableNames(FindByIdRequest parameters, String promptId) {
+        String mlUrl = baseUrl.replaceFirst("/+$", "");
+        String promptBaseUrl = (nonNull(platformUrl) ? platformUrl : CloudRegion.fromMlEndpoint(mlUrl).map(CloudRegion::wxEndpoint).orElse(mlUrl))
+            .replaceFirst("/+$", "")
+            .replaceFirst("/wx$", "");
+        var queryParameters = scopeQuery(parameters).add("prompt_id=" + URLEncoder.encode(promptId, StandardCharsets.UTF_8));
+        var request = HttpRequest.newBuilder(URI.create(promptBaseUrl + "/wx/v1/prompts/" + encodePathSegment(promptId) + queryParameters))
+            .header("Accept", "application/json")
+            .timeout(timeout)
+            .GET();
+        if (nonNull(parameters.transactionId()))
+            request.header(TRANSACTION_ID_HEADER, parameters.transactionId());
+
+        try {
+            var response = syncHttpClient.send(request.build(), BodyHandlers.ofString());
+            var details = fromJson(response.body(), Map.class);
+            if (details == null)
+                throw new IllegalStateException("The prompt details response was empty");
+            var variables = details.get("prompt_variables");
+            if (variables == null)
+                return Set.of();
+            if (variables instanceof Map<?, ?> map)
+                return Set.copyOf(map.keySet().stream().map(String.class::cast).toList());
+            throw new IllegalStateException("Expected prompt_variables to be a JSON object");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private StringJoiner scopeQuery(FindByIdRequest parameters) {
+        var query = new StringJoiner("&", "?", "");
+        if (nonNull(parameters.spaceId()))
+            query.add("space_id=" + URLEncoder.encode(parameters.spaceId(), StandardCharsets.UTF_8));
+        else if (nonNull(parameters.projectId()))
+            query.add("project_id=" + URLEncoder.encode(parameters.projectId(), StandardCharsets.UTF_8));
+        return query;
     }
 
     @Override
