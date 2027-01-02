@@ -682,7 +682,7 @@ public class TextGenerationServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("Today is a beautiful day.", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(28, response.results().get(0).generatedTokenCount());
+        assertEquals(7, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
     }
 

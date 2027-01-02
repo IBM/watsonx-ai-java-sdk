@@ -41,6 +41,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.ibm.watsonx.ai.AbstractWatsonxTest;
 import com.ibm.watsonx.ai.deployment.DeploymentService;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.SystemWarning;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.TokenInfo;
 
 @SuppressWarnings("unchecked")
 @DisabledInNativeImage
@@ -88,7 +90,7 @@ class TextGenerationStreamingErrorTest extends AbstractWatsonxTest {
 
     @ParameterizedTest(name = "deployment={0}")
     @ValueSource(booleans = { false, true })
-    void should_collect_moderation_matches_from_all_generation_events(boolean deployment) {
+    void should_collect_text_and_metadata_from_all_generation_events(boolean deployment) {
         var body = new AtomicReference<BodySubscriber<Void>>();
         var transport = prepareTransport(body);
         var subscription = mock(Subscription.class);
@@ -116,13 +118,17 @@ class TextGenerationStreamingErrorTest extends AbstractWatsonxTest {
             body.get().onSubscribe(subscription);
             body.get().onNext(bytes(
                 """
-                    data: {"model_id":"model","results":[{"generated_text":"","input_token_count":6,"moderations":{"hap":[],"pii":[{"score":0.9,"input":true,"entity":"Person"},{"score":0.8,"input":true,"entity":"EmailAddress"}]}}]}
+                    data: {"model_id":"model","created_at":"2026-12-01T12:00:00Z","system":{"warnings":[{"id":"first","message":"First warning"}]}}
 
-                    data: {"results":[{"generated_text":"Hi","generated_token_count":1,"stop_reason":"not_finished","moderations":{"hap":[{"score":0.5,"input":false}],"pii":[]}}]}
+                    data: {"model_version":"1.0.0","results":[{"generated_text":"","input_token_count":6,"seed":42,"input_tokens":[{"text":"prompt"}],"moderations":{"hap":[],"pii":[{"score":0.9,"input":true,"entity":"Person"},{"score":0.8,"input":true,"entity":"EmailAddress"}]}}]}
+
+                    data: {"created_at":"2026-12-01T12:00:01Z","results":[{"generated_text":"Hi","generated_token_count":1,"input_token_count":6,"seed":108,"input_tokens":[{"text":"prompt"}],"generated_tokens":[{"text":"Hi","logprob":-0.5}],"stop_reason":"not_finished","moderations":{"hap":[{"score":0.5,"input":false}],"pii":[]}}]}
 
                     data: {"results":[{"moderations":{"pii":[{"score":0.7,"input":false,"entity":"PhoneNumber"}],"granite_guardian":[{"score":0.6,"input":true}]}}]}
 
-                    data: {"results":[{"generated_text":" there","generated_token_count":1,"stop_reason":"eos_token"}]}
+                    data: {"results":[{"generated_text":" there","generated_token_count":2,"input_token_count":0,"generated_tokens":[{"text":" there","logprob":-0.25}],"stop_reason":"eos_token"}]}
+
+                    data: {"results":[{"generated_token_count":2,"generated_tokens":[{"text":"Hi","logprob":-0.5},{"text":" there","logprob":-0.25}]}],"system":{"warnings":[{"id":"first","message":"First warning"},{"id":"last","message":"Last warning"}]}}
 
                     """));
             assertFalse(response.isDone());
@@ -133,11 +139,20 @@ class TextGenerationStreamingErrorTest extends AbstractWatsonxTest {
             assertEquals(List.of("Hi", " there"), partials);
             assertEquals(List.of(), errors);
             assertEquals(1, completions.size());
-            assertEquals("Hi there", completions.get(0).toText());
-            var result = completions.get(0).results().get(0);
+            var completion = completions.get(0);
+            assertEquals("Hi there", completion.toText());
+            assertEquals("model", completion.modelId());
+            assertEquals("2026-12-01T12:00:00Z", completion.createdAt());
+            assertEquals("1.0.0", completion.modelVersion());
+            assertEquals(List.of("first", "last"), completion.system().warnings().stream().map(SystemWarning::id).toList());
+            var result = completion.results().get(0);
             assertEquals(6, result.inputTokenCount());
             assertEquals(2, result.generatedTokenCount());
             assertEquals("eos_token", result.stopReason());
+            assertEquals(42, result.seed());
+            assertEquals(List.of("prompt"), result.inputTokens().stream().map(TokenInfo::text).toList());
+            assertEquals(List.of("Hi", " there"), result.generatedTokens().stream().map(TokenInfo::text).toList());
+            assertEquals(List.of(-0.5, -0.25), result.generatedTokens().stream().map(TokenInfo::logprob).toList());
             var moderations = result.moderations();
             assertNotNull(moderations);
             assertEquals(List.of(new ModerationResult(0.5f, false, null, null, null)), moderations.hapMatches());

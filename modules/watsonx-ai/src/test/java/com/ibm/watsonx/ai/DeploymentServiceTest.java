@@ -345,7 +345,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
     }
 
@@ -425,7 +425,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
 
         deploymentService = DeploymentService.builder()
@@ -457,7 +457,7 @@ public class DeploymentServiceTest extends AbstractWatsonxTest {
         assertNotNull(response);
         assertEquals("4000km", response.toText());
         assertEquals("ibm/granite-13b-instruct-v2", response.modelId());
-        assertEquals(6, response.results().get(0).generatedTokenCount());
+        assertEquals(3, response.results().get(0).generatedTokenCount());
         assertEquals(68, response.results().get(0).inputTokenCount());
         // Wait for logs.
         Thread.sleep(200);

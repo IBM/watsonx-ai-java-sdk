@@ -19,11 +19,14 @@ import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
 import com.ibm.watsonx.ai.chat.model.AudioContent;
+import com.ibm.watsonx.ai.chat.model.ChatLogprobs;
 import com.ibm.watsonx.ai.chat.model.ChatUsage;
 import com.ibm.watsonx.ai.chat.model.ControlMessage;
 import com.ibm.watsonx.ai.chat.model.DeveloperMessage;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
+import com.ibm.watsonx.ai.chat.model.FinishReason;
 import com.ibm.watsonx.ai.chat.model.ImageContent;
+import com.ibm.watsonx.ai.chat.model.PartialChatResponse;
 import com.ibm.watsonx.ai.chat.model.ResultMessage;
 import com.ibm.watsonx.ai.chat.model.SystemMessage;
 import com.ibm.watsonx.ai.chat.model.TextChatRequest;
@@ -271,6 +274,40 @@ public class ChatRoundTripTest {
         var roundTripped = Json.fromJson(actual, TextChatResponse.class);
         assertEquals(response, roundTripped);
         assertFalse(roundTripped.isBlockedByModeration());
+    }
+
+    @Test
+    void should_round_trip_logprobs_on_chat_choices_and_streaming_deltas() {
+        var logprobs = new ChatLogprobs(
+            List.of(new ChatLogprobs.Token("Hi", -0.25, List.of(72, 105),
+                List.of(new ChatLogprobs.Alternative("Hey", -0.75, List.of(72, 101, 121))))),
+            List.of(new ChatLogprobs.Token("No", -0.5, null, List.of())));
+        var message = new ResultMessage("assistant", "Hi", null, null, null);
+        var choice = new ChatResponse.ResultChoice(0, message, "stop", logprobs);
+        var response = TextChatResponse.builder().choices(List.of(choice)).build();
+        var partialChoice = new PartialChatResponse.ResultChoice(0, message, "stop", logprobs);
+        var chunk = new PartialChatResponse(null, null, null, null, List.of(partialChoice), null, null, null, null, null, null, null, null, null);
+        var expected = """
+            {"choices": [{
+                "index": 0,
+                "%s": {"role": "assistant", "content": "Hi"},
+                "finish_reason": "stop",
+                "logprobs": {
+                    "content": [{"token": "Hi", "logprob": -0.25, "bytes": [72, 105],
+                        "top_logprobs": [{"token": "Hey", "logprob": -0.75, "bytes": [72, 101, 121]}]}],
+                    "refusal": [{"token": "No", "logprob": -0.5, "top_logprobs": []}]
+                }
+            }]}
+            """;
+
+        var responseJson = Json.toJson(response);
+        JSONAssert.assertEquals(expected.formatted("message"), responseJson, true);
+        assertEquals(response, Json.fromJson(responseJson, TextChatResponse.class));
+        assertEquals(logprobs, choice.withResultMessage(null).withFinishReason(FinishReason.LENGTH).logprobs());
+
+        var chunkJson = Json.toJson(chunk);
+        JSONAssert.assertEquals(expected.formatted("delta"), chunkJson, true);
+        assertEquals(chunk, Json.fromJson(chunkJson, PartialChatResponse.class));
     }
 
     @Test

@@ -14,15 +14,17 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import com.ibm.watsonx.ai.chat.ChatResponse.ResultChoice;
-import com.ibm.watsonx.ai.chat.TextChatResponse;
-import com.ibm.watsonx.ai.chat.TextChatResponse.DetectionEntry;
-import com.ibm.watsonx.ai.chat.TextChatResponse.DetectionResult;
-import com.ibm.watsonx.ai.chat.TextChatResponse.ModerationResult;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.CompleteToolCallEvent;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.ErrorEvent;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.PartialResponseEvent;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.PartialThinkingEvent;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.PartialToolCallEvent;
+import com.ibm.watsonx.ai.chat.TextChatResponse.DetectionEntry;
+import com.ibm.watsonx.ai.chat.TextChatResponse.DetectionResult;
+import com.ibm.watsonx.ai.chat.TextChatResponse.ModerationResult;
+import com.ibm.watsonx.ai.chat.internal.StreamingStateTracker;
+import com.ibm.watsonx.ai.chat.internal.StreamingToolFetcher;
+import com.ibm.watsonx.ai.chat.model.ChatLogprobs;
 import com.ibm.watsonx.ai.chat.model.ChatUsage;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
@@ -37,8 +39,6 @@ import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.core.exception.JsonException;
 import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.gateway.chat.ModelGatewayChatResponse;
-import com.ibm.watsonx.ai.chat.internal.StreamingStateTracker;
-import com.ibm.watsonx.ai.chat.internal.StreamingToolFetcher;
 
 /**
  * Processes Server-Sent Events.
@@ -65,6 +65,7 @@ public class SseEventProcessor {
     private volatile Boolean cached;
     private final Map<Integer, StringBuilder> contentBuffers = new ConcurrentHashMap<>();
     private final Map<Integer, StringBuilder> thinkingBuffers = new ConcurrentHashMap<>();
+    private final Map<Integer, LogprobsBuffer> logprobsBuffers = new ConcurrentHashMap<>();
     private final Map<Integer, List<StreamingToolFetcher>> toolFetchers = new ConcurrentHashMap<>();
     private final Map<Integer, StreamingStateTracker> stateTrackers = new ConcurrentHashMap<>();
     private final ExtractionTags extractionTags;
@@ -350,6 +351,9 @@ public class SseEventProcessor {
         var messageIndex = message.index();
         var finishReason = finishReasons.get(messageIndex);
 
+        if (nonNull(message.logprobs()))
+            logprobsBuffers.computeIfAbsent(messageIndex, key -> new LogprobsBuffer()).append(message.logprobs());
+
         // OpenAI-compatible endpoints (Model Gateway) send finish_reason as an empty string on intermediate chunks and only set the real
         // value ("stop", "tool_calls", ...) on the terminal chunk. Treating a blank value as absent prevents it from poisoning the map and
         // ensures the real reason (and the completion of the last tool call) is recorded.
@@ -360,13 +364,14 @@ public class SseEventProcessor {
             finishReasonJustSet = true;
         }
 
-        // A terminal chunk may omit its delta while still carrying the finish reason.
+        // A chunk may omit its delta while still carrying the finish reason or token metadata.
         if (isNull(message.delta())) {
-            if (finishReasonJustSet) {
+            if (finishReasonJustSet || nonNull(message.logprobs())) {
                 contentBuffers.computeIfAbsent(messageIndex, key -> new StringBuilder());
                 thinkingBuffers.computeIfAbsent(messageIndex, key -> new StringBuilder());
-                completeToolCalls(messageIndex, events);
             }
+            if (finishReasonJustSet)
+                completeToolCalls(messageIndex, events);
             return;
         }
 
@@ -527,7 +532,8 @@ public class SseEventProcessor {
                             .toList()
                         : null);
 
-                return new ResultChoice(key, resultMessage, finishReasons.get(key));
+                var logprobs = logprobsBuffers.get(key);
+                return new ResultChoice(key, resultMessage, finishReasons.get(key), isNull(logprobs) ? null : logprobs.toLogprobs());
 
             }).toList();
 
@@ -553,6 +559,29 @@ public class SseEventProcessor {
                 .cached(cached);
 
         return builder.build();
+    }
+
+    private static final class LogprobsBuffer {
+        private List<ChatLogprobs.Token> content;
+        private List<ChatLogprobs.Token> refusal;
+
+        private synchronized void append(ChatLogprobs logprobs) {
+            content = appendTokens(content, logprobs.content());
+            refusal = appendTokens(refusal, logprobs.refusal());
+        }
+
+        private synchronized ChatLogprobs toLogprobs() {
+            return new ChatLogprobs(content, refusal);
+        }
+
+        private static List<ChatLogprobs.Token> appendTokens(List<ChatLogprobs.Token> accumulated, List<ChatLogprobs.Token> tokens) {
+            if (isNull(tokens))
+                return accumulated;
+            if (isNull(accumulated))
+                return new ArrayList<>(tokens);
+            accumulated.addAll(tokens);
+            return accumulated;
+        }
     }
 
     private int resolveToolIndex(ToolCall delta, List<StreamingToolFetcher> tools) {

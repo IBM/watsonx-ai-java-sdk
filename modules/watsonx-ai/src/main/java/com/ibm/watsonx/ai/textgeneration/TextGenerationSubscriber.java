@@ -8,11 +8,16 @@ import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import com.ibm.watsonx.ai.core.Json;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResult;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.ModerationResults;
 import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.Result;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.SystemDetails;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.SystemWarning;
+import com.ibm.watsonx.ai.textgeneration.TextGenerationResponse.TokenInfo;
 
 /**
  * Subscriber abstraction for consuming raw SSE messages from the watsonx.ai Text Generation Streaming API.
@@ -51,8 +56,7 @@ public interface TextGenerationSubscriber {
     }
 
     /**
-     * Creates a {@link TextGenerationSubscriber} that processes streamed text generation responses and includes the moderation matches in the
-     * completed response.
+     * Creates a {@link TextGenerationSubscriber} that processes streamed text generation responses and accumulates text and associated metadata.
      * <p>
      * Callback failures propagate to the caller, which is responsible for reporting the error and completing the streaming operation.
      *
@@ -62,15 +66,22 @@ public interface TextGenerationSubscriber {
     static TextGenerationSubscriber createSubscriber(TextGenerationHandler handler) {
         return new TextGenerationSubscriber() {
             private volatile String modelId;
+            private volatile String createdAt;
+            private volatile String modelVersion;
             private volatile int inputTokenCount;
             private volatile int generatedTokenCount;
             private volatile String stopReason;
+            private volatile Integer seed;
             private volatile boolean pendingSSEError = false;
             private final StringBuffer buffer = new StringBuffer();
+            private List<TokenInfo> generatedTokens;
+            private List<TokenInfo> inputTokens;
             private boolean moderationReceived;
             private List<ModerationResult> hapMatches;
             private List<ModerationResult> piiMatches;
             private List<ModerationResult> graniteGuardianMatches;
+            private boolean systemReceived;
+            private Set<SystemWarning> warnings;
 
             @Override
             public void onNext(String partialMessage) {
@@ -101,30 +112,56 @@ public interface TextGenerationSubscriber {
 
                 var chunk = Json.fromJson(messageData, TextGenerationResponse.class);
 
-                if (chunk.results().size() == 0) {
-                    return;
+                if (isNull(modelId))
+                    modelId = chunk.modelId();
+                if (isNull(createdAt))
+                    createdAt = chunk.createdAt();
+                if (isNull(modelVersion))
+                    modelVersion = chunk.modelVersion();
+
+                if (nonNull(chunk.system())) {
+                    systemReceived = true;
+                    if (nonNull(chunk.system().warnings())) {
+                        if (isNull(warnings))
+                            warnings = new LinkedHashSet<>();
+                        warnings.addAll(chunk.system().warnings());
+                    }
                 }
 
-                if (isNull(modelId) && nonNull(chunk.modelId()))
-                    modelId = chunk.modelId();
+                if (isNull(chunk.results()) || chunk.results().isEmpty())
+                    return;
 
                 var result = chunk.results().get(0);
 
+                // Some chunks report zero after the initial prompt token count.
                 if (nonNull(result.inputTokenCount()))
-                    inputTokenCount += result.inputTokenCount();
+                    inputTokenCount = Math.max(inputTokenCount, result.inputTokenCount());
 
+                // The generated token count already includes previous chunks.
                 if (nonNull(result.generatedTokenCount()))
-                    generatedTokenCount += result.generatedTokenCount();
+                    generatedTokenCount = result.generatedTokenCount();
 
                 if (nonNull(result.stopReason()))
                     stopReason = result.stopReason();
 
+                if (isNull(seed))
+                    seed = result.seed();
+
+                var chunkTokens = result.generatedTokens();
+                if (nonNull(chunkTokens) && nonNull(result.generatedTokenCount()) && chunkTokens.size() == result.generatedTokenCount())
+                    generatedTokens = new ArrayList<>(chunkTokens);
+                else
+                    generatedTokens = append(generatedTokens, chunkTokens);
+
+                if (isNull(inputTokens) || inputTokens.isEmpty())
+                    inputTokens = result.inputTokens();
+
                 if (nonNull(result.moderations())) {
                     var moderations = result.moderations();
                     moderationReceived = true;
-                    hapMatches = appendMatches(hapMatches, moderations.hapMatches());
-                    piiMatches = appendMatches(piiMatches, moderations.piiMatches());
-                    graniteGuardianMatches = appendMatches(graniteGuardianMatches, moderations.graniteGuardianMatches());
+                    hapMatches = append(hapMatches, moderations.hapMatches());
+                    piiMatches = append(piiMatches, moderations.piiMatches());
+                    graniteGuardianMatches = append(graniteGuardianMatches, moderations.graniteGuardianMatches());
                 }
 
                 if (nonNull(result.generatedText()) && !result.generatedText().isEmpty()) {
@@ -143,19 +180,20 @@ public interface TextGenerationSubscriber {
             public void onComplete() {
                 var moderations = moderationReceived ? ModerationResults.ofMatches(hapMatches, piiMatches, graniteGuardianMatches) : null;
                 var result = List.of(new Result(buffer.toString(), stopReason, generatedTokenCount,
-                    inputTokenCount, null, null, null, moderations));
+                    inputTokenCount, seed, generatedTokens, inputTokens, moderations));
+                var system = systemReceived ? new SystemDetails(isNull(warnings) ? null : List.copyOf(warnings)) : null;
 
-                handler.onCompleteResponse(new TextGenerationResponse(modelId, null, null, result));
+                handler.onCompleteResponse(new TextGenerationResponse(modelId, createdAt, modelVersion, result, system));
             }
         };
     }
 
-    private static List<ModerationResult> appendMatches(List<ModerationResult> accumulated, List<ModerationResult> matches) {
-        if (isNull(matches))
+    private static <T> List<T> append(List<T> accumulated, List<T> values) {
+        if (isNull(values))
             return accumulated;
         if (isNull(accumulated))
-            return new ArrayList<>(matches);
-        accumulated.addAll(matches);
+            return new ArrayList<>(values);
+        accumulated.addAll(values);
         return accumulated;
     }
 }

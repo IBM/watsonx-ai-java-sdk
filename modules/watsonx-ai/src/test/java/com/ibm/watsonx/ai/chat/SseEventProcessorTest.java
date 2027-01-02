@@ -20,6 +20,7 @@ import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.PartialThinkingEv
 import com.ibm.watsonx.ai.chat.SseEventProcessor.CallbackEvent.PartialToolCallEvent;
 import com.ibm.watsonx.ai.chat.SseEventProcessor.ProcessResult;
 import com.ibm.watsonx.ai.chat.exception.EmptyChatResponseException;
+import com.ibm.watsonx.ai.chat.model.ChatLogprobs;
 import com.ibm.watsonx.ai.chat.model.CompletedToolCall;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags.Think;
@@ -32,6 +33,33 @@ import com.ibm.watsonx.ai.core.exception.WatsonxException;
 import com.ibm.watsonx.ai.core.exception.model.WatsonxError;
 
 public class SseEventProcessorTest {
+
+    @Test
+    void should_preserve_logprobs_per_choice_in_partial_and_complete_responses() {
+        var processor = new SseEventProcessor(List.of(), null, TextChatResponse::builder);
+        var partial = processor.processChunk("""
+            data: {"choices":[
+              {"index":1,"delta":{"content":"Bye"},"logprobs":{"content":[{"token":"Bye","logprob":-0.3}]}},
+              {"index":0,"delta":{"content":"Hi"},"logprobs":{"content":[{"token":"Hi","logprob":-0.1}],"refusal":[]}}]}
+            """);
+        var event = assertInstanceOf(PartialResponseEvent.class, partial.events().get(1));
+        assertEquals("Hi", event.chunk().choices().get(0).logprobs().content().get(0).token());
+
+        processor.processChunk("""
+            data: {"choices":[
+              {"index":0,"delta":{"content":"!"},"logprobs":{"content":[{"token":"!","logprob":-0.2}]}},
+              {"index":1,"finish_reason":"stop","logprobs":null}]}
+            """);
+        processor.processChunk("""
+            data: {"choices":[{"index":0,"finish_reason":"stop","logprobs":{"refusal":[{"token":"No","logprob":-0.4}]}}]}
+            """);
+
+        var choices = processor.buildResponse().choices();
+        assertEquals(List.of("Hi", "!"), choices.get(0).logprobs().content().stream().map(ChatLogprobs.Token::token).toList());
+        assertEquals("No", choices.get(0).logprobs().refusal().get(0).token());
+        assertEquals("Bye", choices.get(1).logprobs().content().get(0).token());
+        assertNull(choices.get(1).logprobs().refusal());
+    }
 
     @Test
     void should_fail_only_unfinished_choices_when_processing_a_stream_error() {

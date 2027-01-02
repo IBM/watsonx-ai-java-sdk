@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 import com.ibm.watsonx.ai.chat.exception.EmptyChatResponseException;
 import com.ibm.watsonx.ai.chat.model.AssistantMessage;
+import com.ibm.watsonx.ai.chat.model.ChatLogprobs;
 import com.ibm.watsonx.ai.chat.model.ChatUsage;
 import com.ibm.watsonx.ai.chat.model.ExtractionTags;
 import com.ibm.watsonx.ai.chat.model.FinishReason;
@@ -31,9 +32,10 @@ public class ChatResponse {
      *
      * @param index the position of this choice in the list of choices
      * @param message the message produced by the model for this choice
-     * @param finishReason the reason the model stopped generating tokens for this choice.
+     * @param finishReason the reason the model stopped generating tokens for this choice
+     * @param logprobs token log probabilities for the choice, if provided by the model
      */
-    public record ResultChoice(Integer index, ResultMessage message, String finishReason) {
+    public record ResultChoice(Integer index, ResultMessage message, String finishReason, ChatLogprobs logprobs) {
 
         /**
          * Creates a result choice and stores a blank finish reason as {@code null}.
@@ -44,13 +46,24 @@ public class ChatResponse {
         }
 
         /**
+         * Creates a result choice with no token log probabilities.
+         *
+         * @param index the position of this choice
+         * @param message the message produced by the model
+         * @param finishReason the reason the model stopped generating tokens
+         */
+        public ResultChoice(Integer index, ResultMessage message, String finishReason) {
+            this(index, message, finishReason, null);
+        }
+
+        /**
          * Returns a copy of this {@link ResultChoice} with a new result message.
          *
          * @param resultMessage the new result message
          * @return a new {@link ResultChoice} instance
          */
         public ResultChoice withResultMessage(ResultMessage resultMessage) {
-            return new ResultChoice(index, resultMessage, finishReason);
+            return new ResultChoice(index, resultMessage, finishReason, logprobs);
         }
 
         /**
@@ -60,7 +73,7 @@ public class ChatResponse {
          * @return a new {@link ResultChoice} instance
          */
         public ResultChoice withFinishReason(FinishReason finishReason) {
-            return new ResultChoice(index, message, finishReason.value());
+            return new ResultChoice(index, message, finishReason.value(), logprobs);
         }
     }
 
