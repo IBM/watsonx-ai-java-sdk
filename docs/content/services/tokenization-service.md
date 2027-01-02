@@ -113,7 +113,6 @@ The `TokenizationParameters` class controls the tokenization behavior per reques
 | `transactionId` | String | Request tracking ID sent as a header for tracing |
 | `crypto` | String | Key reference for encrypting the inference request (e.g., IBM Key Protect CRN) |
 
-> `toTokenizationRequestParameters()` returns `null` if `returnTokens` is not set, so no `parameters` block is included in the request body.
 
 ---
 
